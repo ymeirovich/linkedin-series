@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scene 1 — The question</title>
+    <link rel="stylesheet" href="shared/personal_tokens_v1_0.css" />
+    <link rel="stylesheet" href="shared/base.css" />
+  </head>
+  <body>
+    <div class="hf-viewport">
+      <div class="hf-canvas" id="canvas"></div>
+    </div>
+
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/CustomEase.min.js"></script>
+    <script src="shared/base.js"></script>
+    <script src="shared/timing.js"></script>
+    <script src="scenes/scene2.js"></script>
+    <script>
+      HF.registerTokenEases();
+      HF.checkLocalFonts();
+
+      var canvas = document.getElementById('canvas');
+      HF.fitCanvasToViewport(canvas);
+
+      var built = HF.scenes.scene2(canvas, HF_BEATS.scenes.scene2.beats);
+      HF.buildTransport(document.body, built.timeline, built.duration);
+      built.timeline.play(0);
+    </script>
+  </body>
+</html>

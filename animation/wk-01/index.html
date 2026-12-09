@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Week 1 — The narration comes first</title>
+    <link rel="stylesheet" href="shared/personal_tokens_v1_0.css">
+    <link rel="stylesheet" href="shared/base.css">
+  </head>
+  <body>
+    <div data-hf-id="hf-kyux" class="hf-viewport" data-composition-id="wk01" data-width="1920" data-height="1080" data-duration="62.695">
+      <div data-hf-id="hf-o1kp" class="hf-canvas" id="canvas">
+        <div data-hf-id="hf-qaza" class="hf-scene" id="scene1"></div>
+        <div data-hf-id="hf-dc9o" class="hf-scene" id="scene2" style="opacity: 0"></div>
+        <div data-hf-id="hf-yhfz" class="hf-scene" id="scene3" style="opacity: 0"></div>
+        <div data-hf-id="hf-c07q" class="hf-scene" id="scene4" style="opacity: 0"></div>
+        <div data-hf-id="hf-bwnl" class="hf-scene" id="scene5" style="opacity: 0"></div>
+      </div>
+    </div>
+
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/CustomEase.min.js"></script>
+    <script src="shared/base.js"></script>
+    <script src="shared/timing.js"></script>
+    <script src="scenes/scene1.js"></script>
+    <script src="scenes/scene2.js"></script>
+    <script src="scenes/scene3.js"></script>
+    <script src="scenes/scene4.js"></script>
+    <script src="scenes/scene5.js"></script>
+    <script>
+      HF.registerTokenEases();
+      HF.checkLocalFonts();
+
+      var canvas = document.getElementById('canvas');
+      HF.fitCanvasToViewport(canvas);
+
+      var order = ['scene1', 'scene2', 'scene3', 'scene4', 'scene5'];
+      var els = {};
+      order.forEach(function (id) {
+        els[id] = document.getElementById(id);
+      });
+
+      var master = gsap.timeline({ paused: true });
+
+      order.forEach(function (id) {
+        var def = HF_BEATS.scenes[id];
+        var built = HF.scenes[id](els[id], def.beats);
+        master.add(built.timeline, def.start);
+      });
+
+      // Cut visibility exactly when the next scene starts, holding each
+      // scene's settled state through any silent gap in the narration.
+      for (var i = 0; i < order.length - 1; i++) {
+        var nextStart = HF_BEATS.scenes[order[i + 1]].start;
+        master.set(els[order[i]], { opacity: 0 }, nextStart);
+        master.set(els[order[i + 1]], { opacity: 1 }, nextStart);
+      }
+
+      window.__timelines['wk01'] = master;
+
+      HF.buildTransport(document.body, master, HF_BEATS.totalDuration);
+      master.play(0);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,100 @@
+1
+00:00:00,600 --> 00:00:03,800
+Here's how I tell whether someone's AI workflow is
+real.
+
+2
+00:00:03,800 --> 00:00:05,960
+What happens when the narration changes?
+
+3
+00:00:05,960 --> 00:00:08,919
+How do they know the generated output is correct?
+
+4
+00:00:08,919 --> 00:00:10,271
+Most people don't like the answer.
+
+5
+00:00:11,471 --> 00:00:13,951
+Most teams redo the animation.
+
+6
+00:00:13,951 --> 00:00:17,310
+Which means the animation input was never derived
+correctly.
+
+7
+00:00:17,310 --> 00:00:20,031
+For example, it was hand-fitted to a voice track.
+
+8
+00:00:20,031 --> 00:00:21,769
+Change the voice, and the fitting happens again.
+
+9
+00:00:22,159 --> 00:00:23,602
+A manual process.
+
+10
+00:00:23,602 --> 00:00:26,562
+To do this, you construct the animation into Beats.
+
+11
+00:00:26,562 --> 00:00:29,042
+A Beat is each change of concept.
+
+12
+00:00:29,042 --> 00:00:31,761
+Usually it's when the animation moves and then stops.
+
+13
+00:00:31,761 --> 00:00:32,866
+When settled, that's a beat.
+
+14
+00:00:33,016 --> 00:00:36,856
+Say you have a timeline of four markers, and you move
+a circle along it.
+
+15
+00:00:36,856 --> 00:00:37,753
+Each move is a beat.
+
+16
+00:00:38,954 --> 00:00:45,194
+Then give the SRT to the AI model and ask it to time
+the animation to the narration beats.
+
+17
+00:00:45,194 --> 00:00:47,580
+The circle moves when the words say it moves.
+
+18
+00:00:47,890 --> 00:00:52,770
+Re-record the script, regenerate the timings, and
+the composition follows.
+
+19
+00:00:52,770 --> 00:00:53,477
+No re-fitting.
+
+20
+00:00:53,477 --> 00:00:56,117
+Anyone can generate a training module now.
+
+21
+00:00:56,117 --> 00:00:59,476
+Almost nobody can generate that same quality consistently.
+
+22
+00:00:59,476 --> 00:01:01,476
+That gap is most of the actual job.
+
+23
+00:01:01,476 --> 00:01:02,037
+I'm lazy.
+
+24
+00:01:02,037 --> 00:01:02,695
+I built for it.
