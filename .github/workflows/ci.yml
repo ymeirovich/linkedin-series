@@ -1,0 +1,34 @@
+name: series-ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      # The redaction list is private: it lives in this repository's Actions secrets, never in the code.
+      REDACTION_PATTERNS_JSON: ${{ secrets.REDACTION_PATTERNS_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Nothing on the redaction list is in the public repo
+        run: npm run leak
+      - name: Unit tests for the checks
+        run: npm test
+      - name: Every rule has a home; ready posts pass
+        run: npm run ci
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-report
+          path: reports/ci-report.md
