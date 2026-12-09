@@ -1,0 +1,15 @@
+{
+  "name": "linkedin-series",
+  "private": true,
+  "type": "module",
+  "description": "LinkedIn posts, Substack articles and animated videos, checked against rules.yaml.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tools/ci/test/*.test.mjs",
+    "ci": "node tools/ci/run.mjs",
+    "leak": "node tools/ci/leak-check.mjs"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

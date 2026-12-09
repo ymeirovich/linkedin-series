@@ -1,0 +1,13 @@
+{
+  "note": "Public: published posts only. Drafts in progress are listed in private/posts.json, which is not in this repo.",
+  "posts": [
+    {
+      "slug": "wk-01",
+      "title": "I'm a lazy instructional designer. That's why I ship.",
+      "status": "published",
+      "dir": "published/wk-01",
+      "animation": "animation/wk-01",
+      "evidence": ["private/evidence/LinkedIn_Evidence_Pack.md"]
+    }
+  ]
+}

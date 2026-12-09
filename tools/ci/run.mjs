@@ -1,0 +1,120 @@
+// @ts-check
+// Purpose: series CI. First checks that every rule in rules.yaml has a working home, then runs each rule against each post.
+// Usage: node tools/ci/run.mjs [--post <slug>]
+//        exit 1 when a rule has no home, or a post whose status is enforced (ready, scheduled) has a HIGH finding.
+// Output: at most 20 summary lines; the full report goes to reports/ci-report.md.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { artifactsFor, loadPosts, loadRules, loadSeries, sha256File, validateRules } from './lib.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CHECKS = join(ROOT, 'tools/ci/checks');
+const REQUIRED_WHEN_ENFORCED = ['teaser', 'article', 'narration', 'composition', 'render'];
+
+/** Human touches logged for a post in hitl_log.tsv (column 4 is the count). @param {string} root @param {string} slug */
+function hitlTouches(root, slug) {
+  const f = join(root, 'hitl_log.tsv');
+  if (!existsSync(f)) return 0;
+  const [, ...rows] = readFileSync(f, 'utf8').trim().split('\n');
+  return rows.map(r => r.split('\t')).filter(c => c[1] === slug).reduce((n, c) => n + (Number(c[3]) || 0), 0);
+}
+
+/**
+ * Judged rules pass only with a passing entry whose rubric hash matches the rubric file as it is now.
+ * @param {any} rule @param {any} art @param {string} root
+ */
+function judgedFindings(rule, art, root) {
+  const rubricSha = sha256File(join(root, rule.rubric));
+  if (!existsSync(art.judgeRecord)) return [{ msg: 'not judged yet (tools/ci/judge-record.mjs)' }];
+  const rec = JSON.parse(readFileSync(art.judgeRecord, 'utf8'));
+  const e = (rec.entries || []).find((/** @type {any} */ x) => x.rule === rule.id);
+  if (!e) return [{ msg: 'not judged yet (tools/ci/judge-record.mjs)' }];
+  if (e.rubricSha256 !== rubricSha) return [{ msg: 'rubric changed since this was judged: judge again' }];
+  if (e.pass !== true) return [{ msg: `judged as failing: ${e.note || 'no note'}` }];
+  return [];
+}
+
+async function main() {
+  const argPost = process.argv.includes('--post') ? process.argv[process.argv.indexOf('--post') + 1] : null;
+  const series = loadSeries(ROOT);
+  const rules = loadRules(ROOT);
+  const problems = validateRules(rules, ROOT, CHECKS);
+  const lines = [];
+  const report = ['# Series CI report', ''];
+  const tiers = { auto: 0, listed: 0, ask: 0 };
+  for (const r of rules) tiers[r.tier]++;
+
+  if (problems.length) {
+    console.log(`FAIL rules without a working home: ${problems.length}`);
+    for (const p of problems.slice(0, 15)) console.log(`  ${p}`);
+    process.exit(1);
+  }
+  lines.push(`rules ${rules.length}: auto ${tiers.auto} · listed for veto ${tiers.listed} · ask (cards) ${tiers.ask} — every rule has a home`);
+
+  /** @type {Record<string, any>} */
+  const modules = {};
+  for (const r of rules) if (r.check && !modules[r.check]) modules[r.check] = (await import(pathToFileURL(join(CHECKS, `${r.check}.mjs`)).href)).default;
+
+  let failed = false;
+  const posts = loadPosts(ROOT).filter(p => !argPost || p.slug === argPost);
+  if (argPost && posts.length === 0) { console.log(`no post "${argPost}" in config/posts.json`); process.exit(1); }
+
+  for (const post of posts) {
+    const art = artifactsFor(ROOT, post);
+    const enforced = series.enforcedStatuses.includes(post.status);
+    /** @type {{rule: string, theme: string, level: string, file?: string, line?: number, msg: string}[]} */
+    const findings = [];
+    let evaluated = 0;
+    let clean = 0;
+
+    if (enforced) {
+      for (const k of REQUIRED_WHEN_ENFORCED) {
+        const present = k === 'render' ? art.render && existsSync(art.render) : art[k];
+        if (!present) findings.push({ rule: '-', theme: 'complete post', level: 'HIGH', msg: `missing ${k}` });
+      }
+    }
+
+    for (const rule of rules) {
+      if (rule.type === 'card') continue;
+      const kinds = rule.applies_to.filter(k => (k === 'render' ? Boolean(art.composition) : Boolean(art[k])));
+      if (kinds.length === 0) continue;
+      evaluated++;
+      let raw;
+      try {
+        raw = rule.type === 'judged' ? judgedFindings(rule, art, ROOT) : modules[rule.check].run({ root: ROOT, post, art, rule, series });
+      } catch (e) {
+        raw = [{ level: 'HIGH', msg: `check crashed: ${/** @type {Error} */ (e).message}` }];
+      }
+      if (raw.length === 0) clean++;
+      for (const f of raw) findings.push({ rule: rule.id, theme: rule.theme, level: f.level || rule.level, file: f.file, line: f.line, msg: f.msg });
+    }
+
+    const count = (/** @type {string} */ l) => findings.filter(f => f.level === l).length;
+    const high = count('HIGH');
+    const gate = enforced ? (high ? 'FAIL' : 'PASS') : `not enforced (${post.status})`;
+    if (enforced && high) failed = true;
+    const touches = hitlTouches(ROOT, post.slug);
+    lines.push(`${post.slug.padEnd(15)} HIGH ${high} · MED ${count('MED')} · LOW ${count('LOW')} · rules clean ${clean}/${evaluated} · human touches ${touches} · gate ${gate}`);
+
+    report.push(`## ${post.slug} — ${post.title}`, '', `Status: ${post.status} · gate: ${gate} · rules clean ${clean}/${evaluated} · human touches ${touches}`, '');
+    if (findings.length) {
+      report.push('| Level | Rule | Theme | Where | Finding |', '|---|---|---|---|---|');
+      const order = { HIGH: 0, MED: 1, LOW: 2 };
+      findings.sort((a, b) => order[a.level] - order[b.level] || a.rule.localeCompare(b.rule));
+      for (const f of findings) {
+        const where = f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : '';
+        report.push(`| ${f.level} | ${f.rule} | ${f.theme} | ${where} | ${f.msg.replace(/\|/g, '\\|')} |`);
+      }
+    } else report.push('No findings.');
+    report.push('');
+  }
+
+  mkdirSync(join(ROOT, 'reports'), { recursive: true });
+  writeFileSync(join(ROOT, 'reports/ci-report.md'), report.join('\n'));
+  lines.push('report: reports/ci-report.md');
+  for (const l of lines.slice(0, 20)) console.log(l);
+  process.exit(failed ? 1 : 0);
+}
+
+main();

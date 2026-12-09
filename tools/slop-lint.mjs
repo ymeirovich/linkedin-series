@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+/**
+ * slop-lint — structural detector for AI-shaped prose.
+ *
+ * Not a style guide. It looks only for the fingerprints readers now
+ * recognise, all of which are structural and countable. It cannot judge
+ * whether writing is good; it can tell you whether it looks generated.
+ *
+ * Usage:  node tools/slop-lint.mjs drafts/wk-01/substack-post.md
+ *         node tools/slop-lint.mjs drafts/wk-01/*.md
+ *
+ * Exit 0 = clean. Exit 1 = findings. Nothing is auto-corrected.
+ */
+
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+const BANNED = [
+  'delve', 'tapestry', 'landscape of', 'navigate the', 'in today\'s',
+  'ever-evolving', 'game-changer', 'game changer', 'unlock the', 'unlocking',
+  'harness the power', 'leverage the power', 'at the end of the day',
+  'it\'s worth noting', 'worth noting that', 'that being said',
+  'dive deep', 'deep dive into', 'let\'s explore', 'in conclusion',
+  'the key takeaway', 'key takeaways', 'here\'s the thing',
+  'revolutionize', 'revolutionary approach', 'cutting-edge',
+  'seamless', 'seamlessly', 'robust solution', 'holistic approach',
+  'best-in-class', 'paradigm shift', 'moving forward,', 'furthermore,',
+  'moreover,', 'in essence,', 'ultimately,', 'crucially,',
+  'transformative', 'empower', 'empowering', 'elevate your',
+  'a testament to', 'speaks volumes', 'no small feat',
+];
+
+// Vague abstractions that do no work. Flagged if density is high.
+const ABSTRACT = [
+  'clarity', 'alignment', 'synergy', 'innovation', 'excellence',
+  'efficiency', 'optimization', 'transformation', 'leverage',
+  'scalability', 'value-add', 'impact', 'solutions', 'strategies',
+];
+
+const FAILURE_MARKERS = [
+  'wrong', 'failed', 'mistake', 'broke', 'broken', 'drift', 'drifted',
+  'weakest', 'unsolved', 'isn\'t solved', 'still hand', 'i got it wrong',
+  'burned', 'wasted', 'doesn\'t work', 'i know it', 'gap',
+];
+
+const sentences = (t) =>
+  t.replace(/\n+/g, ' ')
+   .split(/(?<=[.!?])\s+/)
+   .map(s => s.trim())
+   .filter(s => s.length > 1);
+
+const words = (s) => s.split(/\s+/).filter(Boolean);
+
+function lint(path) {
+  const raw = readFileSync(path, 'utf8');
+  const body = raw
+    .split('\n')
+    .filter(l => !l.startsWith('```'))
+    .join('\n');
+  const lower = body.toLowerCase();
+  const paras = body.split(/\n\s*\n/).map(p => p.trim())
+                    .filter(p => p && !p.startsWith('#') && !p.startsWith('---'));
+  const sents = sentences(body.replace(/^#.*$/gm, ''));
+  const findings = [];
+
+  // 1. Banned phrases
+  for (const p of BANNED) {
+    let i = lower.indexOf(p);
+    while (i !== -1) {
+      const line = body.slice(0, i).split('\n').length;
+      findings.push({ sev: 'HIGH', rule: 'banned-phrase', line, msg: `"${p}"` });
+      i = lower.indexOf(p, i + 1);
+    }
+  }
+
+  // 2. Tricolon density — three-item lists as a rhetorical default
+  const tricolons = sents.filter(s =>
+    /\b\w+,\s+\w+(\s+\w+)?,\s+and\s+\w+/.test(s) ||
+    /^\w[^.!?]*\.\s*\w[^.!?]*\.\s*\w[^.!?]*\.$/.test(s)
+  ).length;
+  if (tricolons > 2) {
+    findings.push({ sev: 'MED', rule: 'tricolon-density', line: 0,
+      msg: `${tricolons} three-item constructions. Break at least ${tricolons - 2} into two or four.` });
+  }
+
+  // 3. "Not X, but Y" antithesis
+  const antithesis = sents.filter(s =>
+    /\bnot\s+[^,.]{2,40},\s*but\b/i.test(s) ||
+    /\bisn't\s+[^,.]{2,40},\s*it's\b/i.test(s) ||
+    /\bit's not\s+[^,.]{2,40}\.\s*it's\b/i.test(s)
+  ).length;
+  if (antithesis > 1) {
+    findings.push({ sev: 'MED', rule: 'antithesis-density', line: 0,
+      msg: `${antithesis} "not X, but Y" constructions. Keep one at most.` });
+  }
+
+  // 4. Sentence-length variance — uniformity is the loudest tell
+  const lens = sents.map(s => words(s).length);
+  if (lens.length > 8) {
+    const mean = lens.reduce((a, b) => a + b, 0) / lens.length;
+    const sd = Math.sqrt(lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length);
+    if (sd < 6) {
+      findings.push({ sev: 'HIGH', rule: 'rhythm-uniform', line: 0,
+        msg: `sentence-length SD ${sd.toFixed(1)} (floor 6.0). Add a very short sentence and let one run long.` });
+    }
+    const shortest = Math.min(...lens);
+    if (shortest > 5) {
+      findings.push({ sev: 'MED', rule: 'no-short-sentence', line: 0,
+        msg: `shortest sentence is ${shortest} words. Write one under 5.` });
+    }
+  }
+
+  // 5. Paragraph-length uniformity
+  const plens = paras.map(p => words(p).length);
+  if (plens.length > 5) {
+    const pm = plens.reduce((a, b) => a + b, 0) / plens.length;
+    const psd = Math.sqrt(plens.reduce((a, b) => a + (b - pm) ** 2, 0) / plens.length);
+    if (psd < 12) {
+      findings.push({ sev: 'MED', rule: 'para-uniform', line: 0,
+        msg: `paragraph-length SD ${psd.toFixed(1)} (floor 12.0). Every paragraph is the same size.` });
+    }
+  }
+
+  // 6. Concrete anchors — filenames, numbers, tools, proper nouns.
+  //    Document-level density floor, plus a flag for long floaty paragraphs.
+  const concrete = (p) =>
+    /[a-z0-9_-]+\.(mjs|js|ts|json|md|css|srt|vtt|docx|pdf|html)/i.test(p) ||
+    /\b\d+\b/.test(p) ||
+    /\b(?:[A-Z][a-z]{2,}|[A-Z]{2,})\b/.test(
+      p.replace(/(^|[.!?"']\s*)([A-Z])/g, '$1x')
+    );
+  // Short paragraphs and one-line beats are exempt — they're rhythm, not argument.
+  const substantive = paras.filter(p => words(p).length > 20);
+  const anchored = substantive.filter(concrete).length;
+  if (substantive.length >= 6) {
+    const ratio = anchored / substantive.length;
+    if (ratio < 0.5) {
+      findings.push({ sev: 'HIGH', rule: 'anchor-density', line: 0,
+        msg: `only ${anchored}/${substantive.length} substantive paragraphs carry a concrete anchor (floor 50%).` });
+    }
+  }
+  for (const p of paras) {
+    if (words(p).length > 45 && !concrete(p)) {
+      const line = body.slice(0, body.indexOf(p)).split('\n').length;
+      findings.push({ sev: 'MED', rule: 'floaty-paragraph', line,
+        msg: `${words(p).length} words, no anchor: "${p.slice(0, 55)}..."` });
+    }
+  }
+
+  // 7. Abstraction density
+  let abs = 0;
+  for (const a of ABSTRACT) abs += (lower.match(new RegExp(`\\b${a}\\b`, 'g')) || []).length;
+  const total = words(body).length;
+  const per1k = (abs / total) * 1000;
+  if (per1k > 6) {
+    findings.push({ sev: 'MED', rule: 'abstraction-density', line: 0,
+      msg: `${abs} abstract nouns (${per1k.toFixed(1)}/1k words, ceiling 6.0).` });
+  }
+
+  // 8. Admits nothing
+  const admits = FAILURE_MARKERS.some(m => lower.includes(m));
+  if (!admits && words(body).length > 400) {
+    findings.push({ sev: 'HIGH', rule: 'no-failure-admitted', line: 0,
+      msg: 'nothing in this piece went wrong. Add one unresolved problem or it reads as marketing.' });
+  }
+
+  // 9. Every paragraph ends on a lesson
+  const moralising = paras.filter(p => {
+    const last = sentences(p).slice(-1)[0] || '';
+    return /^(and that|that's|this is) (why|how|what|the)/i.test(last) ||
+           /\b(lesson|takeaway|reminder|the point is)\b/i.test(last);
+  }).length;
+  if (moralising > 2) {
+    findings.push({ sev: 'MED', rule: 'moralising-close', line: 0,
+      msg: `${moralising} paragraphs close on a lesson. Let some just stop.` });
+  }
+
+  // 10. Em-dash aside density
+  const dashes = (body.match(/—/g) || []).length;
+  if (dashes / (total / 1000) > 12) {
+    findings.push({ sev: 'LOW', rule: 'em-dash-density', line: 0,
+      msg: `${dashes} em-dashes (${(dashes / (total / 1000)).toFixed(1)}/1k words, ceiling 12).` });
+  }
+
+  return { path, total, findings };
+}
+
+const files = process.argv.slice(2);
+if (!files.length) {
+  console.error('usage: node slop-lint.mjs <file.md> [...]');
+  process.exit(2);
+}
+
+// Production specs (FOCA briefs, narration imports, templates) are not prose.
+// They are written to a machine contract and must not be lint-shaped.
+const SKIP = /^(foca-|.*-template|.*_TEMPLATE)/i;
+
+let bad = 0;
+for (const f of files) {
+  if (SKIP.test(basename(f))) {
+    console.log(`\n${basename(f)}  — skipped (production spec)`);
+    continue;
+  }
+  const r = lint(f);
+  const order = { HIGH: 0, MED: 1, LOW: 2 };
+  r.findings.sort((a, b) => order[a.sev] - order[b.sev]);
+  console.log(`\n${basename(r.path)}  (${r.total} words)`);
+  if (!r.findings.length) {
+    console.log('  clean');
+    continue;
+  }
+  bad = 1;
+  for (const x of r.findings) {
+    const loc = x.line ? `:${x.line}` : '';
+    console.log(`  [${x.sev}] ${x.rule}${loc} — ${x.msg}`);
+  }
+}
+process.exit(bad);

@@ -1,0 +1,240 @@
+# Series rules: one entry per THEME, not per decision card.
+# A theme is a recurring decision situation. Each one has a home that enforces it:
+#   type: script  -> a deterministic check in tools/ci/checks/<check>.mjs
+#   type: render  -> verified from render-record.json written by tools/ci/render-record.mjs
+#   type: judged  -> a model judges it against a fixed rubric; result kept in judge-record.json
+#   type: card    -> stays a human decision, asked with the card template, batched per approval point
+# tier (Precedent Library tiers): auto = applied, count only · listed = applied, listed for veto · ask = card.
+# level: how serious a finding is. CI fails when a post that is `ready` or `scheduled` has a HIGH finding.
+# CI also fails when any rule below has no working home (missing check, rubric or card template).
+version: 1
+rules:
+  - id: R01
+    theme: Prose does not read as generated
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article]
+    check: slop-lint
+    sources: [templates/weekly-task.md, tools/slop-lint.mjs]
+
+  - id: R02
+    theme: No customer, colleague, tenant or internal identifier
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article, narration, composition]
+    check: redaction
+    sources: [templates/weekly-task.md redaction sweep, ruling 2026-12-09 (course canon allowed)]
+
+  - id: R03
+    theme: LinkedIn post is 90-140 words
+    tier: auto
+    type: script
+    level: MED
+    applies_to: [teaser]
+    check: teaser-length
+    params: { min: 90, max: 140 }
+    sources: [templates/weekly-task.md, drafts/wk-02 edit]
+
+  - id: R04
+    theme: LinkedIn post ends on the Substack link
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser]
+    check: teaser-link
+    sources: [templates/weekly-task.md, config/series.json]
+
+  - id: R05
+    theme: No hashtags
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article]
+    check: no-hashtags
+    sources: [voice-profile.md]
+
+  - id: R06
+    theme: Article is 950-1,100 words
+    tier: listed
+    type: script
+    level: MED
+    applies_to: [article]
+    check: article-length
+    params: { min: 950, max: 1100 }
+    sources: [voice-profile.md section 9]
+
+  - id: R07
+    theme: Every number comes from an evidence pack
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article]
+    check: evidence-numbers
+    sources: [templates/weekly-task.md constraints]
+
+  - id: R08
+    theme: No version numbers; process and skill, not release history
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article, narration]
+    check: no-version-numbers
+    sources: [templates/weekly-task.md constraints]
+
+  - id: R09
+    theme: No text under 26px in any frame
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: type-size
+    params: { min: 26 }
+    sources: [animation/wk-05/DESIGN-RULES.md section 2]
+
+  - id: R10
+    theme: Dim tokens are never text colour
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: dim-tokens
+    sources: [animation/wk-05/DESIGN-RULES.md section 1]
+
+  - id: R11
+    theme: Caption band is reserved; content stays above y=900
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: caption-band
+    params: { contentMaxY: 900 }
+    sources: [animation/wk-05/DESIGN-RULES.md section 3]
+
+  - id: R12
+    theme: Personal --yz tokens only; no employer brand tokens
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: personal-tokens
+    sources: [brand/personal_tokens_v1_0.css, templates/weekly-task.md]
+
+  - id: R13
+    theme: Libraries are vendored, never loaded from a CDN
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: no-cdn
+    sources: [animation/wk-05/README.md, HyperFrames best practices (determinism)]
+
+  - id: R14
+    theme: Timing is generated from measured narration, never hand-set
+    tier: auto
+    type: script
+    level: MED
+    applies_to: [composition]
+    check: timing-generated
+    sources: [animation/pvm-01/gen-narration.mjs, animation/wk-05/README.md]
+
+  - id: R15
+    theme: Closing card carries the Substack address
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [composition]
+    check: closing-card-address
+    sources: [animation/wk-05/README.md known gap, ruling 2026-12-09]
+
+  - id: R16
+    theme: Captions are burned in
+    tier: auto
+    type: script
+    level: MED
+    applies_to: [composition]
+    check: captions-present
+    sources: [operator rule 2026-11-26 (captions bottom-centre)]
+
+  - id: R17
+    theme: Rendered video is verified against the current composition
+    tier: auto
+    type: render
+    level: HIGH
+    applies_to: [render]
+    check: render-record
+    params: { minSec: 30, maxSec: 120 }
+    sources: [operator rule 2026-11-25 (title card at start and end), animation/wk-05/DESIGN-RULES.md section 4]
+
+  - id: R18
+    theme: LinkedIn post names the video to attach
+    tier: auto
+    type: script
+    level: MED
+    applies_to: [teaser]
+    check: attach-named
+    sources: [drafts/wk-05/linkedin-teaser.md]
+
+  - id: R19
+    theme: Every claim gets a worked example the reader could follow
+    tier: listed
+    type: judged
+    level: HIGH
+    applies_to: [article]
+    rubric: rubrics/worked-example.md
+    sources: [voice-profile.md section 3]
+
+  - id: R20
+    theme: Accuracy beats punch; no absolute he would walk back
+    tier: listed
+    type: judged
+    level: HIGH
+    applies_to: [teaser, article]
+    rubric: rubrics/accuracy.md
+    sources: [voice-profile.md section 2]
+
+  - id: R21
+    theme: One unsolved problem and one position that could cost a follower
+    tier: listed
+    type: judged
+    level: MED
+    applies_to: [article]
+    rubric: rubrics/unsolved-and-position.md
+    sources: [templates/weekly-task.md]
+
+  - id: R22
+    theme: Which scenes get an animation, and whether one is 3D
+    tier: listed
+    type: judged
+    level: MED
+    applies_to: [narration]
+    rubric: rubrics/animation-fit.md
+    sources: [SCA ledger theme "which animations to build" (11 Feature Bites cards, 10 accept-all), standing direction 2026-11-28 (3D first)]
+
+  - id: R23
+    theme: Which posts go in the next batch
+    tier: ask
+    type: card
+    level: HIGH
+    applies_to: []
+    card_template: templates/decision-card.md
+    sources: [series charter, approval point 1]
+
+  - id: R24
+    theme: Post review (article, LinkedIn post and video together)
+    tier: ask
+    type: card
+    level: HIGH
+    applies_to: []
+    card_template: templates/decision-card.md
+    sources: [series charter, approval point 2]
+
+  - id: R25
+    theme: Schedule plan for the batch
+    tier: ask
+    type: card
+    level: HIGH
+    applies_to: []
+    card_template: templates/decision-card.md
+    sources: [series charter, approval point 3]

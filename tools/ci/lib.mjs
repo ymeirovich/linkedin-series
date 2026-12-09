@@ -1,0 +1,230 @@
+// @ts-check
+// Purpose: shared helpers for the series CI: load config, rules and posts; find each post's artifacts; parse prose.
+// Usage: imported by tools/ci/run.mjs, the checks in tools/ci/checks/ and the record tools.
+// Output: none (library).
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import YAML from 'yaml';
+
+/** @typedef {'HIGH'|'MED'|'LOW'} Level */
+/** @typedef {{level?: Level, file?: string, line?: number, msg: string}} Finding */
+/** @typedef {{id: string, theme: string, tier: 'auto'|'listed'|'ask', type: 'script'|'render'|'judged'|'card',
+ *   level: Level, applies_to: string[], check?: string, rubric?: string, card_template?: string,
+ *   params?: Record<string, any>, sources: string[]}} Rule */
+/** @typedef {{slug: string, title: string, status: string, dir: string, animation?: string, evidence?: string[]}} Post */
+
+export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
+export const TIERS = ['auto', 'listed', 'ask'];
+export const TYPES = ['script', 'render', 'judged', 'card'];
+export const ARTIFACT_KINDS = ['teaser', 'article', 'narration', 'composition', 'render'];
+
+/** @param {string} root */
+export function loadSeries(root) {
+  return JSON.parse(readFileSync(join(root, 'config/series.json'), 'utf8'));
+}
+
+/**
+ * Posts from config/posts.json (public: published posts) plus private/posts.json when present (drafts in progress).
+ * A slug in both comes from the public file.
+ * @param {string} root @returns {Post[]}
+ */
+export function loadPosts(root) {
+  const pub = JSON.parse(readFileSync(join(root, 'config/posts.json'), 'utf8')).posts;
+  const privFile = join(root, 'private/posts.json');
+  const priv = existsSync(privFile) ? JSON.parse(readFileSync(privFile, 'utf8')).posts : [];
+  const bySlug = new Map();
+  for (const p of [...priv, ...pub]) bySlug.set(p.slug, p);
+  return [...bySlug.values()];
+}
+
+/**
+ * The redaction list never lives in the public repo. It comes from env REDACTION_PATTERNS_JSON (CI secret) or
+ * private/redaction.json (local). Returns null when neither is there.
+ * @param {string} root @returns {{label: string, regex: string, flags: string}[] | null}
+ */
+export function loadRedactionPatterns(root) {
+  const fromEnv = process.env.REDACTION_PATTERNS_JSON;
+  const file = join(root, 'private/redaction.json');
+  const raw = fromEnv && fromEnv.trim() ? fromEnv : existsSync(file) ? readFileSync(file, 'utf8') : null;
+  if (!raw) return null;
+  const doc = JSON.parse(raw);
+  const patterns = Array.isArray(doc) ? doc : doc.patterns;
+  if (!Array.isArray(patterns) || patterns.length === 0) return null;
+  return patterns;
+}
+
+/** @param {string} root @returns {Rule[]} */
+export function loadRules(root) {
+  const doc = YAML.parse(readFileSync(join(root, 'rules.yaml'), 'utf8'));
+  if (!doc || !Array.isArray(doc.rules)) throw new Error('rules.yaml: no `rules:` list');
+  return doc.rules;
+}
+
+/**
+ * Meta-check: every rule is well formed and has a working home.
+ * @param {Rule[]} rules @param {string} root @param {string} checksDir
+ * @returns {string[]} problems, empty when every rule is enforceable
+ */
+export function validateRules(rules, root, checksDir) {
+  const problems = [];
+  const seen = new Set();
+  for (const r of rules) {
+    const tag = r.id || '(no id)';
+    if (!/^R\d{2,}$/.test(r.id || '')) problems.push(`${tag}: id must look like R01`);
+    if (seen.has(r.id)) problems.push(`${tag}: duplicate id`);
+    seen.add(r.id);
+    if (!r.theme) problems.push(`${tag}: no theme`);
+    if (!TIERS.includes(r.tier)) problems.push(`${tag}: tier must be one of ${TIERS.join(', ')}`);
+    if (!TYPES.includes(r.type)) problems.push(`${tag}: type must be one of ${TYPES.join(', ')}`);
+    if (!LEVELS.includes(r.level)) problems.push(`${tag}: level must be one of ${LEVELS.join(', ')}`);
+    if (!Array.isArray(r.sources) || r.sources.length === 0) problems.push(`${tag}: no sources (where the rule came from)`);
+    if (!Array.isArray(r.applies_to)) problems.push(`${tag}: applies_to must be a list`);
+    else for (const k of r.applies_to) if (!ARTIFACT_KINDS.includes(k)) problems.push(`${tag}: unknown artifact kind "${k}"`);
+    if (r.type === 'script' || r.type === 'render') {
+      if (!r.check) problems.push(`${tag}: ${r.type} rule has no check`);
+      else if (!existsSync(join(checksDir, `${r.check}.mjs`))) problems.push(`${tag}: check "${r.check}" not found in tools/ci/checks/`);
+    }
+    if (r.type === 'judged') {
+      if (!r.rubric) problems.push(`${tag}: judged rule has no rubric`);
+      else if (!existsSync(join(root, r.rubric))) problems.push(`${tag}: rubric ${r.rubric} not found`);
+    }
+    if (r.type === 'card') {
+      if (r.tier !== 'ask') problems.push(`${tag}: a card rule must be tier ask`);
+      if (!r.card_template) problems.push(`${tag}: card rule has no card_template`);
+      else if (!existsSync(join(root, r.card_template))) problems.push(`${tag}: card template ${r.card_template} not found`);
+    }
+    if (r.tier === 'ask' && r.type !== 'card') problems.push(`${tag}: tier ask must be a card rule`);
+  }
+  return problems;
+}
+
+/** @param {string} dir @param {string[]} names */
+function firstExisting(dir, names) {
+  for (const n of names) if (existsSync(join(dir, n))) return join(dir, n);
+  return null;
+}
+
+/**
+ * The files that make up a post, by artifact kind. Missing kinds are null.
+ * @param {string} root @param {Post} post
+ */
+export function artifactsFor(root, post) {
+  const dir = join(root, post.dir);
+  const anim = post.animation ? join(root, post.animation) : null;
+  return {
+    teaser: firstExisting(dir, ['linkedin-teaser.md', 'linkedin-post.md']),
+    article: firstExisting(dir, ['substack-post.md']),
+    narration: firstExisting(dir, ['narration-script.md', 'foca-narration-import.md']),
+    composition: anim && existsSync(join(anim, 'index.html')) ? anim : null,
+    render: anim && existsSync(anim) ? join(anim, 'render-record.json') : null,
+    judgeRecord: join(dir, 'judge-record.json'),
+    evidence: (post.evidence || []).map(e => join(root, e)),
+  };
+}
+
+const SKIP_DIRS = new Set(['vendor', 'renders', 'node_modules', 'narration', 'frames', 'audio', '.thumbnails', '.hyperframes', 'fonts', 'source']);
+const SOURCE_EXT = /\.(html|js|mjs|css|json)$/;
+
+/**
+ * Text source files of a composition (no vendored libraries, renders, audio or the render record).
+ * @param {string} dir @returns {string[]}
+ */
+export function compositionFiles(dir) {
+  /** @type {string[]} */
+  const out = [];
+  const walk = (/** @type {string} */ d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) { if (!SKIP_DIRS.has(name)) walk(p); continue; }
+      if (!SOURCE_EXT.test(name)) continue;
+      if (name === 'render-record.json' || name === 'package-lock.json') continue;
+      out.push(p);
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+/** sha256 over a composition's source files (paths and contents), so a record goes stale when any scene changes.
+ * @param {string} dir */
+export function compositionHash(dir) {
+  const h = createHash('sha256');
+  for (const f of compositionFiles(dir)) {
+    h.update(relative(dir, f));
+    h.update('\0');
+    h.update(readFileSync(f));
+    h.update('\0');
+  }
+  return h.digest('hex');
+}
+
+/** @param {string} path */
+export function sha256File(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+/**
+ * The post copy of a LinkedIn file: the lines after "**Post copy" up to the first `---`.
+ * Without that marker: everything after the first heading up to the first `---`.
+ * @param {string} md
+ */
+export function extractTeaserCopy(md) {
+  const lines = md.split('\n');
+  let start = lines.findIndex(l => /^\*\*Post copy/i.test(l.trim()));
+  if (start === -1) start = lines.findIndex(l => l.startsWith('# '));
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(l => /^---\s*$/.test(l));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+/** Article prose without headings. @param {string} md */
+export function articleBody(md) {
+  return md.split('\n').filter(l => !/^#{1,6}\s/.test(l)).join('\n').trim();
+}
+
+/** @param {string} text */
+export function wordCount(text) {
+  return text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+}
+
+/** Remove what is not prose claims: code spans, URLs, markdown link targets, file names. @param {string} text */
+export function stripNonClaims(text) {
+  return text
+    .replace(/\b(topic|module|week|scene|step|section|level|layer|part|chapter|stop|lesson|rule)\s+\d+(?:\.\d+)*/gi, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/\]\([^)]*\)/g, ']')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\b[\w-]+\.(mp4|md|png|pdf|mjs|js|json|wav|css|html)\b/g, ' ');
+}
+
+/**
+ * Numbers a reader would take as facts. Integers under 10 without a unit are skipped (the voice writes small counts
+ * as words, and step labels like "Week 5" are not claims).
+ * @param {string} text @returns {{raw: string, value: string}[]}
+ */
+export function extractNumbers(text) {
+  const clean = stripNonClaims(text);
+  const re = /(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s?(x|×|%|k|K|m|M)?(?![\w])/g;
+  /** @type {{raw: string, value: string}[]} */
+  const out = [];
+  for (const m of clean.matchAll(re)) {
+    const whole = m[1].replace(/,/g, '');
+    const value = m[2] ? `${whole}.${m[2]}` : whole;
+    if (!m[2] && !m[3] && Number(whole) < 10) continue;
+    out.push({ raw: m[0].trim(), value });
+  }
+  return out;
+}
+
+/** True when the number appears in the evidence text as a whole number token. @param {string} value @param {string} evidence */
+export function numberInEvidence(value, evidence) {
+  const norm = evidence.replace(/(\d),(?=\d{3}\b)/g, '$1');
+  const esc = value.replace('.', '\\.');
+  return new RegExp(`(?<![\\d.])${esc}(?![\\d])`).test(norm);
+}
+
+/** 1-based line number of a character offset. @param {string} text @param {number} index */
+export function lineOf(text, index) {
+  return text.slice(0, index).split('\n').length;
+}
