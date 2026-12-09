@@ -34,6 +34,7 @@ rules:
     level: MED
     applies_to: [teaser]
     check: teaser-length
+    formats: [article]
     params: { min: 90, max: 140 }
     sources: [templates/weekly-task.md, drafts/wk-02 edit]
 
@@ -44,6 +45,7 @@ rules:
     level: HIGH
     applies_to: [teaser]
     check: teaser-link
+    formats: [article]
     sources: [templates/weekly-task.md, config/series.json]
 
   - id: R05
@@ -238,3 +240,14 @@ rules:
     applies_to: []
     card_template: templates/decision-card.md
     sources: [series charter, approval point 3]
+
+  - id: R26
+    theme: LinkedIn-only post fits LinkedIn's 3,000-character limit and lists its sources for the first comment
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser]
+    formats: [linkedin-only]
+    check: linkedin-only-post
+    params: { maxChars: 3000 }
+    sources: [ruling 2026-12-09 (pain-value map ships LinkedIn-only; platform limit only), private/drafts/pain-value-map/linkedin-post.md]

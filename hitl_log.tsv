@@ -1,2 +1,4 @@
 date	post	touch	count	rules_added	note
 2026-12-09	series	card	5		charter rulings: employer as context, Substack posted by operator, weekly cadence, rulings become CI checks, close four gaps first
+2026-12-09	pain-value-map	card	2	R26	ships LinkedIn-only (length: platform limit only); counts updated to 44 rows, 8 NONE
+2026-12-09	series	card	2		backups: find why claude-config is empty and fix; module 6 rule count verified as a parser gap

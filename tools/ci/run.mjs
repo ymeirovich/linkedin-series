@@ -6,11 +6,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { artifactsFor, loadPosts, loadRules, loadSeries, sha256File, validateRules } from './lib.mjs';
+import { artifactsFor, formatOf, loadPosts, loadRules, loadSeries, sha256File, validateRules } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHECKS = join(ROOT, 'tools/ci/checks');
-const REQUIRED_WHEN_ENFORCED = ['teaser', 'article', 'narration', 'composition', 'render'];
+/** Artifacts a post must have before it can be `ready`, by format. */
+const REQUIRED_WHEN_ENFORCED = {
+  article: ['teaser', 'article', 'narration', 'composition', 'render'],
+  'linkedin-only': ['teaser', 'narration', 'composition', 'render'],
+};
 
 /** Human touches logged for a post in hitl_log.tsv (column 4 is the count). @param {string} root @param {string} slug */
 function hitlTouches(root, slug) {
@@ -69,7 +73,7 @@ async function main() {
     let clean = 0;
 
     if (enforced) {
-      for (const k of REQUIRED_WHEN_ENFORCED) {
+      for (const k of REQUIRED_WHEN_ENFORCED[formatOf(post)]) {
         const present = k === 'render' ? art.render && existsSync(art.render) : art[k];
         if (!present) findings.push({ rule: '-', theme: 'complete post', level: 'HIGH', msg: `missing ${k}` });
       }
@@ -77,6 +81,7 @@ async function main() {
 
     for (const rule of rules) {
       if (rule.type === 'card') continue;
+      if (rule.formats && !rule.formats.includes(formatOf(post))) continue;
       const kinds = rule.applies_to.filter(k => (k === 'render' ? Boolean(art.composition) : Boolean(art[k])));
       if (kinds.length === 0) continue;
       evaluated++;

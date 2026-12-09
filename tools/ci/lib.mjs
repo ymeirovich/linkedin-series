@@ -11,13 +11,17 @@ import YAML from 'yaml';
 /** @typedef {{level?: Level, file?: string, line?: number, msg: string}} Finding */
 /** @typedef {{id: string, theme: string, tier: 'auto'|'listed'|'ask', type: 'script'|'render'|'judged'|'card',
  *   level: Level, applies_to: string[], check?: string, rubric?: string, card_template?: string,
- *   params?: Record<string, any>, sources: string[]}} Rule */
-/** @typedef {{slug: string, title: string, status: string, dir: string, animation?: string, evidence?: string[]}} Post */
+ *   params?: Record<string, any>, formats?: string[], sources: string[]}} Rule */
+/** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[]}} Post */
 
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
 export const TIERS = ['auto', 'listed', 'ask'];
 export const TYPES = ['script', 'render', 'judged', 'card'];
 export const ARTIFACT_KINDS = ['teaser', 'article', 'narration', 'composition', 'render'];
+export const FORMATS = ['article', 'linkedin-only'];
+
+/** A post's format; posts without one are `article` (LinkedIn post + Substack article + video). @param {Post} post */
+export const formatOf = post => post.format || 'article';
 
 /** @param {string} root */
 export function loadSeries(root) {
@@ -79,6 +83,9 @@ export function validateRules(rules, root, checksDir) {
     if (!TYPES.includes(r.type)) problems.push(`${tag}: type must be one of ${TYPES.join(', ')}`);
     if (!LEVELS.includes(r.level)) problems.push(`${tag}: level must be one of ${LEVELS.join(', ')}`);
     if (!Array.isArray(r.sources) || r.sources.length === 0) problems.push(`${tag}: no sources (where the rule came from)`);
+    if (r.formats !== undefined && (!Array.isArray(r.formats) || r.formats.some(f => !FORMATS.includes(f)))) {
+      problems.push(`${tag}: formats must be a list of ${FORMATS.join(', ')}`);
+    }
     if (!Array.isArray(r.applies_to)) problems.push(`${tag}: applies_to must be a list`);
     else for (const k of r.applies_to) if (!ARTIFACT_KINDS.includes(k)) problems.push(`${tag}: unknown artifact kind "${k}"`);
     if (r.type === 'script' || r.type === 'render') {
