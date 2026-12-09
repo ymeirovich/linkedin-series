@@ -1,10 +1,20 @@
 {
+  "author": "Yitzchak Meirovich",
   "substack": {
     "url": "https://ymeirovich.substack.com",
     "host": "ymeirovich.substack.com",
     "placeholder": "[SUBSTACK LINK]"
   },
   "cadence": "weekly",
-  "enforcedStatuses": ["ready", "scheduled"],
-  "statuses": ["idea", "draft", "ready", "scheduled", "published"]
+  "enforcedStatuses": [
+    "ready",
+    "scheduled"
+  ],
+  "statuses": [
+    "idea",
+    "draft",
+    "ready",
+    "scheduled",
+    "published"
+  ]
 }

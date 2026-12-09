@@ -140,13 +140,13 @@ rules:
     sources: [animation/pvm-01/gen-narration.mjs, animation/wk-05/README.md]
 
   - id: R15
-    theme: Closing card carries the Substack address
+    theme: Video ends on the shared closing card (name and Substack address from config, no call to action)
     tier: auto
     type: script
     level: HIGH
     applies_to: [composition]
     check: closing-card-address
-    sources: [animation/wk-05/README.md known gap, ruling 2026-12-09]
+    sources: [animation/wk-05/README.md known gap, week 1 brief (handle as a closing mono line), voice profile (no CTA card), ruling 2026-12-09]
 
   - id: R16
     theme: Captions are burned in
