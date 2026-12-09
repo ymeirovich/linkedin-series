@@ -1,0 +1,112 @@
+#!/bin/sh
+# .githooks/pre-commit — mechanizes INV-7 (credentials never enter git).
+# Contract: animation_assets/docs/specs/phase-0/precommit-hook.spec.md
+#
+# Rule A — staged text files are scanned for credential-shaped strings.
+# Rule B — any staged file over CAP bytes is rejected, unless it matches the
+#          reference-corpus carve-out (docs/reference/**/*.docx, size only).
+# Rule D — when gitleaks is on PATH, scan the staged diff with it, using the repo's
+#          .gitleaksignore (known fingerprints). Absent gitleaks: one warning, no block.
+# Rule C — nothing tripped: exit 0.
+#
+# Standalone and dependency-free by design (Location contract): no husky
+# sourcing, no npm/node dependency, so it runs unmodified when copied into a
+# throwaway repo's .git/hooks/ (as the INV-7 test does) or activated here via
+# `git config core.hooksPath .githooks`.
+set -eu
+
+CAP=1048576  # 1 MiB — spec "Size cap (CAP)"
+
+CRED_PATTERN='AKIA[0-9A-Z]{16}|-----BEGIN( [A-Z0-9]+)* PRIVATE KEY-----|sk_live_[0-9A-Za-z]{16,}|(API_KEY|SECRET|TOKEN|PASSWORD|ACCESS_KEY)[[:space:]]*[:=][[:space:]]*[^[:space:]]'
+
+# Rule A exemptions (HK-slim-1): the named-assignment class must not fire on text
+# that only NAMES a variable. These sed rules delete just the name-and-separator
+# fragment, then CRED_PATTERN runs on what is left, so an assigned value (or any
+# AKIA / PEM / sk_live shape) on the same line still blocks.
+#   1. the name inside a string literal that closes right after the separator:
+#      a startswith() or comparison on the quoted name and its equals sign, or the
+#      same pair in Markdown backticks
+#      (one rule per quote character: BSD sed has no backreference in a pattern)
+#   2. a shell expansion that reads the variable (with or without a default)
+#   3. a placeholder or lookup in place of a value:  <...>  ...  ${...}  $(...)
+NAMES='API_KEY|SECRET|TOKEN|PASSWORD|ACCESS_KEY'
+name_only_sed=$(mktemp)
+staged_list=$(mktemp)
+trap 'rm -f "$staged_list" "$name_only_sed"' EXIT
+cat > "$name_only_sed" <<SEDEOF
+s/'[A-Za-z0-9_.-]*($NAMES)[[:space:]]*[:=][[:space:]]*'//g
+s/"[A-Za-z0-9_.-]*($NAMES)[[:space:]]*[:=][[:space:]]*"//g
+s/\`[A-Za-z0-9_.-]*($NAMES)[[:space:]]*[:=][[:space:]]*\`//g
+s/\\\$\{[A-Za-z0-9_]*($NAMES)[[:space:]]*://g
+s/($NAMES)[[:space:]]*[:=][[:space:]]*['"]?(<|\.\.\.|…|\\\$\{|\\\$\()//g
+SEDEOF
+
+# Binary detection: known extension, or a NUL byte in the first 8000 bytes of
+# the staged blob (git's own convention for "binary", gitattributes(5)).
+is_binary() {
+  path=$1
+  case "$path" in
+    *.docx|*.doc|*.xlsx|*.pptx|*.png|*.jpg|*.jpeg|*.gif|*.bmp|*.ico|*.zip|*.pdf| \
+    *.mp4|*.mov|*.webm|*.bin|*.exe|*.dll|*.so|*.dylib|*.woff|*.woff2|*.ttf|*.otf)
+      return 0 ;;
+  esac
+  git show ":$path" 2>/dev/null | head -c 8000 | od -An -tx1 | grep -q ' 00' && return 0
+  return 1
+}
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+git diff --cached --name-only --diff-filter=ACM > "$staged_list"
+
+[ -s "$staged_list" ] || exit 0
+
+status=0
+
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+
+  size=$(git cat-file -s ":$path")
+
+  carved_out=0
+  case "$path" in
+    animation_assets/docs/reference/*.docx) carved_out=1 ;;
+  esac
+
+  if [ "$size" -gt "$CAP" ] && [ "$carved_out" -eq 0 ]; then
+    echo "pre-commit: $path is $size bytes, over the ${CAP}-byte cap (INV-7 Rule B)" >&2
+    status=1
+    continue
+  fi
+
+  if ! is_binary "$path"; then
+    if git show ":$path" | LC_ALL=C sed -E -f "$name_only_sed" | LC_ALL=C grep -Eq "$CRED_PATTERN"; then
+      echo "pre-commit: $path contains a credential-shaped string (INV-7 Rule A)" >&2
+      status=1
+    fi
+  fi
+done < "$staged_list"
+
+# Rule D (HK-slim-1-R1). Exit code 77 is ours: it separates "findings" from a scanner error.
+# --redact keeps credential values out of the output; only RuleID and File lines are shown.
+if command -v gitleaks >/dev/null 2>&1; then
+  d_out=$(mktemp "${TMPDIR:-/tmp}/precommit-gitleaks.XXXXXX")
+  d_rc=0
+  gitleaks git --pre-commit --staged --redact --no-banner --no-color -v --exit-code 77 >"$d_out" 2>&1 || d_rc=$?
+  if [ "$d_rc" -eq 77 ]; then
+    grep -E '^(RuleID|File):' "$d_out" | sed 's/^/pre-commit: gitleaks /' >&2 || true
+    echo "pre-commit: gitleaks found a credential in the staged changes (INV-7 Rule D)" >&2
+    status=1
+  elif [ "$d_rc" -ne 0 ]; then
+    echo "pre-commit: gitleaks failed to run (exit $d_rc); fix it or the commit stays blocked (INV-7 Rule D)" >&2
+    status=1
+  fi
+  rm -f "$d_out"
+else
+  echo "pre-commit: warning: gitleaks not found on PATH; Rule D skipped" >&2
+fi
+
+# Rule E (this repo is public): nothing on the private redaction list may be staged.
+node tools/ci/leak-check.mjs --staged >&2 || status=1
+
+exit "$status"

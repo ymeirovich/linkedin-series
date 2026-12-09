@@ -1,0 +1,7 @@
+#!/bin/sh
+# .githooks/pre-push — this repo is public. Nothing on the private redaction list may leave this machine.
+# Runs the leak check over every tracked file and the unit tests; either failing stops the push.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+node tools/ci/leak-check.mjs
+node --test tools/ci/test/*.test.mjs > /dev/null 2>&1 || { echo "pre-push: unit tests fail (npm test)"; exit 1; }

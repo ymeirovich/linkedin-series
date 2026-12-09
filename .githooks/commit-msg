@@ -1,0 +1,22 @@
+#!/bin/sh
+# .githooks/commit-msg — keeps the commit subject readable in `git log --oneline`.
+# Rule: first line is 72 characters or fewer (GIT_CONVENTIONS.md, "Commits").
+# Merge, revert, fixup and squash subjects are exempt (git writes those).
+# Standalone and dependency-free, like pre-commit.
+set -eu
+
+MAX=72
+subject=$(sed -n '1p' "$1")
+
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0 ;;
+esac
+
+len=$(printf '%s' "$subject" | wc -m | tr -d ' ')
+if [ "$len" -gt "$MAX" ]; then
+  echo "commit-msg: subject is $len characters, limit is $MAX." >&2
+  echo "  Keep the subject to what + scope; move counts, ids and run names to the body." >&2
+  echo "  Subject: $subject" >&2
+  exit 1
+fi
+exit 0

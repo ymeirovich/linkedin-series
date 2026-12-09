@@ -1,0 +1,24 @@
+# Private material: drafts, evidence, the redaction list, unpublished animations.
+# It is its own git repo inside this folder and never enters the public history.
+private/
+
+# Generated media stays out of git: renders are verified by render-record.json instead.
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+renders/
+frames/
+audio/
+animation/*/narration/
+.thumbnails/
+.hyperframes/
+
+# Tooling
+node_modules/
+reports/
+*.log
+
+# OS
+.DS_Store
