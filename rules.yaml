@@ -18,6 +18,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R01/pass, fail: tools/ci/fixtures/R01/fail}
     tier: auto
     type: script
     level: HIGH
@@ -32,6 +33,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R02/pass, fail: tools/ci/fixtures/R02/fail}
     tier: auto
     type: script
     level: HIGH
@@ -46,6 +48,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R03/pass, fail: tools/ci/fixtures/R03/fail}
     tier: auto
     type: script
     level: MED
@@ -62,6 +65,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R04/pass, fail: tools/ci/fixtures/R04/fail}
     tier: auto
     type: script
     level: HIGH
@@ -77,6 +81,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R05/pass, fail: tools/ci/fixtures/R05/fail}
     tier: auto
     type: script
     level: HIGH
@@ -91,6 +96,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R06/pass, fail: tools/ci/fixtures/R06/fail}
     tier: listed
     type: script
     level: MED
@@ -106,6 +112,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R07/pass, fail: tools/ci/fixtures/R07/fail}
     tier: auto
     type: script
     level: HIGH
@@ -120,6 +127,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R08/pass, fail: tools/ci/fixtures/R08/fail}
     tier: auto
     type: script
     level: HIGH
@@ -263,6 +271,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R18/pass, fail: tools/ci/fixtures/R18/fail}
     tier: auto
     type: script
     level: MED
@@ -375,6 +384,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R26/pass, fail: tools/ci/fixtures/R26/fail}
     tier: auto
     type: script
     level: HIGH
