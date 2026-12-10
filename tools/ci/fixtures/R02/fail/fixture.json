@@ -1,0 +1,6 @@
+{
+  "env": {
+    "REDACTION_PATTERNS_JSON": "[{\"label\":\"synthetic-name\",\"regex\":\"ZZQ\\\\w+\",\"flags\":\"i\"}]"
+  },
+  "expect": "synthetic-name"
+}
