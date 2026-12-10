@@ -7,7 +7,8 @@
   "scripts": {
     "test": "node --test tools/ci/test/*.test.mjs",
     "ci": "node tools/ci/run.mjs",
-    "leak": "node tools/ci/leak-check.mjs"
+    "leak": "node tools/ci/leak-check.mjs",
+    "fixtures": "node tools/ci/build-fixtures.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"
