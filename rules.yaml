@@ -7,10 +7,17 @@
 # tier (Precedent Library tiers): auto = applied, count only · listed = applied, listed for veto · ask = card.
 # level: how serious a finding is. CI fails when a post that is `ready` or `scheduled` has a HIGH finding.
 # CI also fails when any rule below has no working home (missing check, rubric or card template).
-version: 1
+schema_version: 2
+# Schema: config/rule.schema.json. condition = what triggers the rule; action = what happens on a match;
+# owner and review_by (a past date is reported as MED, not blocked); version counts edits to the rule.
 rules:
   - id: R01
     theme: Prose does not read as generated
+    condition: "LinkedIn post copy or article body contains patterns tools/slop-lint.mjs flags as generated-sounding prose"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -20,6 +27,11 @@ rules:
 
   - id: R02
     theme: No customer, colleague, tenant or internal identifier
+    condition: "any text artifact (post, article, narration, composition) matches a pattern in the private redaction list"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -29,6 +41,11 @@ rules:
 
   - id: R03
     theme: LinkedIn post is 90-140 words
+    condition: "LinkedIn post copy word count is below params.min or above params.max (article-format posts only)"
+    action: "report MED; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: MED
@@ -40,6 +57,11 @@ rules:
 
   - id: R04
     theme: LinkedIn post ends on the Substack link
+    condition: "last line of the LinkedIn post copy does not carry the Substack link (a placeholder link in a draft is MED)"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -50,6 +72,11 @@ rules:
 
   - id: R05
     theme: No hashtags
+    condition: "LinkedIn post copy or article body contains a hashtag"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -59,6 +86,11 @@ rules:
 
   - id: R06
     theme: Article is 950-1,100 words
+    condition: "article body word count (headings excluded) is below params.min or above params.max"
+    action: "report MED; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: listed
     type: script
     level: MED
@@ -69,6 +101,11 @@ rules:
 
   - id: R07
     theme: Every number comes from an evidence pack
+    condition: "a number in the post or article is absent from every evidence file listed for the post, or a [NEEDS NUMBER] marker remains"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -78,6 +115,11 @@ rules:
 
   - id: R08
     theme: No version numbers; process and skill, not release history
+    condition: "text readers see contains a version number such as v1.2 or \"version 3\" (file names in backticks ignored)"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -87,6 +129,11 @@ rules:
 
   - id: R09
     theme: No text under 26px in any frame
+    condition: "any composition source file sets a font size below params.min px"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -97,6 +144,11 @@ rules:
 
   - id: R10
     theme: Dim tokens are never text colour
+    condition: "--yz-signal-dim, --yz-break-dim or --yz-rule is used as a text colour in a composition"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -106,6 +158,11 @@ rules:
 
   - id: R11
     theme: Caption band is reserved; content stays above y=900
+    condition: "a scene file positions content below y=params.contentMaxY, inside the caption band"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -116,6 +173,11 @@ rules:
 
   - id: R12
     theme: Personal --yz tokens only; no employer brand tokens
+    condition: "a composition uses a --sa-*, --b26-* or Academy token instead of --yz-* personal tokens"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -125,6 +187,11 @@ rules:
 
   - id: R13
     theme: Libraries are vendored, never loaded from a CDN
+    condition: "a composition loads a script, stylesheet or import from the network instead of its own folder"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -134,6 +201,11 @@ rules:
 
   - id: R14
     theme: Timing is generated from measured narration, never hand-set
+    condition: "a composition has no timing file, or no generator script beside it that writes the timing"
+    action: "report MED; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: MED
@@ -143,6 +215,11 @@ rules:
 
   - id: R15
     theme: Video ends on the shared closing card (name and Substack address from config, no call to action)
+    condition: "the composition lacks the shared closing card: series-cards.js or series.js differs from the shared/config source, or index.html does not call SeriesCards.closing"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
@@ -152,6 +229,11 @@ rules:
 
   - id: R16
     theme: Captions are burned in
+    condition: "the composition has no burned-in caption element"
+    action: "report MED; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: MED
@@ -161,6 +243,11 @@ rules:
 
   - id: R17
     theme: Rendered video is verified against the current composition
+    condition: "render-record.json is missing, its composition hash differs from the current composition, frame 0 or the last frame is blank, audio is missing, or duration is outside params.minSec-params.maxSec"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: render
     level: HIGH
@@ -171,6 +258,11 @@ rules:
 
   - id: R18
     theme: LinkedIn post names the video to attach
+    condition: "the LinkedIn file does not name the video or document to attach"
+    action: "report MED; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: MED
@@ -180,6 +272,11 @@ rules:
 
   - id: R19
     theme: Every claim gets a worked example the reader could follow
+    condition: "a claim in the article has no worked example the reader could follow, judged against rubrics/worked-example.md"
+    action: "report HIGH unless judge-record.json holds a passing entry for the current rubric; blocks a post marked ready"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: listed
     type: judged
     level: HIGH
@@ -189,6 +286,11 @@ rules:
 
   - id: R20
     theme: Accuracy beats punch; no absolute he would walk back
+    condition: "the post or article makes an absolute or overstated claim, judged against rubrics/accuracy.md"
+    action: "report HIGH unless judge-record.json holds a passing entry for the current rubric; blocks a post marked ready"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: listed
     type: judged
     level: HIGH
@@ -198,6 +300,11 @@ rules:
 
   - id: R21
     theme: One unsolved problem and one position that could cost a follower
+    condition: "the article lacks one unsolved problem or one position that could cost a follower, judged against rubrics/unsolved-and-position.md"
+    action: "report MED unless judge-record.json holds a passing entry for the current rubric; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: listed
     type: judged
     level: MED
@@ -207,6 +314,11 @@ rules:
 
   - id: R22
     theme: Which scenes get an animation, and whether one is 3D
+    condition: "a narration scene needs a decision on whether it gets an animation or a 3D one, judged against rubrics/animation-fit.md"
+    action: "report MED unless judge-record.json holds a passing entry for the current rubric; does not block"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: listed
     type: judged
     level: MED
@@ -216,6 +328,11 @@ rules:
 
   - id: R23
     theme: Which posts go in the next batch
+    condition: "a batch of posts is about to be chosen (approval point 1)"
+    action: "ask the operator with the decision card; nothing is enforced by script"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: ask
     type: card
     level: HIGH
@@ -225,6 +342,11 @@ rules:
 
   - id: R24
     theme: Post review (article, LinkedIn post and video together)
+    condition: "a post has its article, LinkedIn post and video ready for review (approval point 2)"
+    action: "ask the operator with the decision card; nothing is enforced by script"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: ask
     type: card
     level: HIGH
@@ -234,6 +356,11 @@ rules:
 
   - id: R25
     theme: Schedule plan for the batch
+    condition: "a batch is approved and needs a schedule plan (approval point 3)"
+    action: "ask the operator with the decision card; nothing is enforced by script"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: ask
     type: card
     level: HIGH
@@ -243,6 +370,11 @@ rules:
 
   - id: R26
     theme: LinkedIn-only post fits LinkedIn's 3,000-character limit and lists its sources for the first comment
+    condition: "a linkedin-only post copy exceeds params.maxChars characters, or has no First comment section with source links"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
     tier: auto
     type: script
     level: HIGH
