@@ -45,7 +45,8 @@ test('validateRules reports a rule without a home and accepts a complete one', (
   const root = mkdtempSync(join(tmpdir(), 'rules-'));
   mkdirSync(join(root, 'checks'));
   writeFileSync(join(root, 'checks', 'ok.mjs'), 'export default {}');
-  const good = { id: 'R01', theme: 't', tier: 'auto', type: 'script', level: 'HIGH', applies_to: ['teaser'], check: 'ok', sources: ['x'] };
+  const good = { id: 'R01', theme: 't', tier: 'auto', type: 'script', level: 'HIGH', applies_to: ['teaser'], check: 'ok', sources: ['x'],
+    condition: 'c', action: 'a', owner: 'yitzchak', review_by: '2027-03-10', version: 1 };
   const noHome = { ...good, id: 'R02', check: 'missing' };
   const badCard = { ...good, id: 'R03', type: 'card', tier: 'auto', check: undefined };
   const problems = validateRules(/** @type {any} */ ([good, noHome, badCard]), root, join(root, 'checks'));

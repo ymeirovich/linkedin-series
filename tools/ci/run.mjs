@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { artifactsFor, formatOf, loadPosts, loadRules, loadSeries, sha256File, validateRules } from './lib.mjs';
+import { artifactsFor, formatOf, loadPosts, loadRules, loadSeries, pastReview, sha256File, validateRules } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHECKS = join(ROOT, 'tools/ci/checks');
@@ -55,6 +55,14 @@ async function main() {
     process.exit(1);
   }
   lines.push(`rules ${rules.length}: auto ${tiers.auto} · listed for veto ${tiers.listed} · ask (cards) ${tiers.ask} — every rule has a home`);
+
+  const stale = pastReview(rules, new Date().toISOString().slice(0, 10));
+  if (stale.length) {
+    lines.push(`MED ${stale.length} rule(s) past their review date: ${stale.map(r => r.id).join(', ')}`);
+    report.push('## Rules', '', '| Level | Rule | Theme | Finding |', '|---|---|---|---|');
+    for (const r of stale) report.push(`| MED | ${r.id} | ${r.theme} | rule ${r.id} is past its review date (${r.review_by}) |`);
+    report.push('');
+  }
 
   /** @type {Record<string, any>} */
   const modules = {};

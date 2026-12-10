@@ -11,7 +11,8 @@ import YAML from 'yaml';
 /** @typedef {{level?: Level, file?: string, line?: number, msg: string}} Finding */
 /** @typedef {{id: string, theme: string, tier: 'auto'|'listed'|'ask', type: 'script'|'render'|'judged'|'card',
  *   level: Level, applies_to: string[], check?: string, rubric?: string, card_template?: string,
- *   params?: Record<string, any>, formats?: string[], sources: string[]}} Rule */
+ *   params?: Record<string, any>, formats?: string[], sources: string[], condition: string, action: string,
+ *   owner: string, review_by: string, version: number, fixtures?: {pass: string, fail: string}}} Rule */
 /** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[]}} Post */
 
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
@@ -19,6 +20,11 @@ export const TIERS = ['auto', 'listed', 'ask'];
 export const TYPES = ['script', 'render', 'judged', 'card'];
 export const ARTIFACT_KINDS = ['teaser', 'article', 'narration', 'composition', 'render'];
 export const FORMATS = ['article', 'linkedin-only'];
+export const SCHEMA_VERSION = 2;
+/** Fields every rule has had since schema 1, and the ones schema 2 added. config/rule.schema.json `required` = both. */
+export const BASE_RULE_FIELDS = ['id', 'theme', 'tier', 'type', 'level', 'applies_to', 'sources'];
+export const NEW_RULE_FIELDS = ['condition', 'action', 'owner', 'review_by', 'version'];
+export const REQUIRED_RULE_FIELDS = [...BASE_RULE_FIELDS, ...NEW_RULE_FIELDS];
 
 /** A post's format; posts without one are `article` (LinkedIn post + Substack article + video). @param {Post} post */
 export const formatOf = post => post.format || 'article';
@@ -62,6 +68,7 @@ export function loadRedactionPatterns(root) {
 export function loadRules(root) {
   const doc = YAML.parse(readFileSync(join(root, 'rules.yaml'), 'utf8'));
   if (!doc || !Array.isArray(doc.rules)) throw new Error('rules.yaml: no `rules:` list');
+  if (doc.schema_version !== SCHEMA_VERSION) throw new Error(`rules.yaml: schema_version must be ${SCHEMA_VERSION}`);
   return doc.rules;
 }
 
@@ -102,8 +109,34 @@ export function validateRules(rules, root, checksDir) {
       else if (!existsSync(join(root, r.card_template))) problems.push(`${tag}: card template ${r.card_template} not found`);
     }
     if (r.tier === 'ask' && r.type !== 'card') problems.push(`${tag}: tier ask must be a card rule`);
+    for (const f of ['condition', 'action', 'owner']) {
+      if (typeof r[f] !== 'string' || !r[f].trim()) problems.push(`${tag}: no ${f}`);
+    }
+    if (typeof r.review_by !== 'string' || !isRealDate(r.review_by)) problems.push(`${tag}: review_by must be a date like 2027-03-10`);
+    if (!Number.isInteger(r.version) || r.version < 1) problems.push(`${tag}: version must be an integer of 1 or more`);
+    if (r.fixtures !== undefined) {
+      const fx = r.fixtures;
+      const ok = fx && typeof fx === 'object' && !Array.isArray(fx) && Object.keys(fx).sort().join() === 'fail,pass'
+        && typeof fx.pass === 'string' && fx.pass && typeof fx.fail === 'string' && fx.fail;
+      if (!ok) problems.push(`${tag}: fixtures must be {pass: <path>, fail: <path>}`);
+    }
   }
   return problems;
+}
+
+/** @param {string} s true for a real calendar date written YYYY-MM-DD */
+function isRealDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/**
+ * Rules whose review_by is before `today`. Not a validation problem: run.mjs lists them as MED lines.
+ * @param {Rule[]} rules @param {string} today YYYY-MM-DD @returns {Rule[]}
+ */
+export function pastReview(rules, today) {
+  return rules.filter(r => typeof r.review_by === 'string' && isRealDate(r.review_by) && r.review_by < today);
 }
 
 /** @param {string} dir @param {string[]} names */
