@@ -28,6 +28,10 @@ npm run ci        # every rule has a home; every post checked; report in reports
 rubric or a decision card. CI fails when a rule has no working home, or a post marked `ready` or `scheduled` has a HIGH
 finding. Drafts are reported, not blocked; published posts are history.
 
+**Rule schema.** Every rule carries `condition`, `action`, `owner`, `review_by` and `version` besides its theme, home and
+sources; `fixtures` (`{pass, fail}`) is optional for now. The contract is `config/rule.schema.json`; `validateRules` in
+`tools/ci/lib.mjs` enforces it and a test keeps the two in step. A past `review_by` is listed as MED, not blocked.
+
 After rendering a video: `node tools/ci/render-record.mjs --post <slug> --video <path.mp4>` and commit the record.
 After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --rule R19 --pass true --model <name> --note "..."`.
 
