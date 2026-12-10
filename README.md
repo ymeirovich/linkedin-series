@@ -29,17 +29,17 @@ rubric or a decision card. CI fails when a rule has no working home, or a post m
 finding. Drafts are reported, not blocked; published posts are history.
 
 **Rule schema.** Every rule carries `condition`, `action`, `owner`, `review_by` and `version` besides its theme, home and
-sources; `fixtures` (`{pass, fail}`) is optional for now. The contract is `config/rule.schema.json`; `validateRules` in
+sources; `fixtures` (`{pass, fail}`) is required for script and render rules. The contract is `config/rule.schema.json`; `validateRules` in
 `tools/ci/lib.mjs` enforces it and a test keeps the two in step. A past `review_by` is listed as MED, not blocked.
 
-**Rule fixtures.** Each script or render rule can carry `fixtures: {pass, fail}`: two directories (paths from the repo
+**Rule fixtures.** Each script or render rule carries `fixtures: {pass, fail}`: two directories (paths from the repo
 root, e.g. `tools/ci/fixtures/R03/pass`) laid out like a post folder, with `linkedin-teaser.md`, `substack-post.md`,
 `narration-script.md`, a composition in `animation/` and a render record at `animation/render-record.json` as the rule
 needs. An optional `fixture.json` sets `format`, `evidence` (paths inside the fixture), `env` (variables set only while
 the check runs) and `expect` (a substring; required in every fail fixture). A **pass** fixture must produce no findings;
 a **fail** fixture must produce a finding at the rule's level whose message contains `expect`, so it fails for the
 intended reason. `npm run ci` runs them after the rule check (`node tools/ci/fixtures.mjs` runs only them); a misbehaving
-fixture fails the run. Fixtures will become required for script and render rules in a later step.
+fixture fails the run. Fixtures are required for script and render rules; `npm run fixtures` regenerates them from `tools/ci/build-fixtures.mjs`. Adding a script rule = its check + a `SPECS` entry there + the `fixtures:` line.
 
 After rendering a video: `node tools/ci/render-record.mjs --post <slug> --video <path.mp4>` and commit the record.
 After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --rule R19 --pass true --model <name> --note "..."`.
