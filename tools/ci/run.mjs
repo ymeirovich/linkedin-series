@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkFixtures } from './fixtures.mjs';
 import { artifactsFor, formatOf, loadPosts, loadRules, loadSeries, pastReview, sha256File, validateRules } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -55,6 +56,14 @@ async function main() {
     process.exit(1);
   }
   lines.push(`rules ${rules.length}: auto ${tiers.auto} · listed for veto ${tiers.listed} · ask (cards) ${tiers.ask} — every rule has a home`);
+
+  const fx = await checkFixtures(rules, ROOT, CHECKS, series);
+  if (fx.problems.length) {
+    console.log(`FAIL rule fixtures: ${fx.problems.length}`);
+    for (const p of fx.problems.slice(0, 15)) console.log(`  ${p}`);
+    process.exit(1);
+  }
+  lines.push(`fixtures: ${fx.covered} of ${fx.total} script/render rules — all behave`);
 
   const stale = pastReview(rules, new Date().toISOString().slice(0, 10));
   if (stale.length) {
