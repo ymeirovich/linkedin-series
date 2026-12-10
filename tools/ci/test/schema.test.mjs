@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NEW_RULE_FIELDS, REQUIRED_RULE_FIELDS, pastReview, validateRules } from '../lib.mjs';
+import { FIXTURE_TYPES, NEW_RULE_FIELDS, REQUIRED_RULE_FIELDS, pastReview, validateRules } from '../lib.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'schema-'));
 mkdirSync(join(root, 'checks'));
@@ -17,6 +17,7 @@ const checks = join(root, 'checks');
 const good = () => ({
   id: 'R01', theme: 't', condition: 'c', action: 'a', tier: 'auto', type: 'script', level: 'HIGH', applies_to: ['teaser'],
   check: 'ok', sources: ['x'], owner: 'yitzchak', review_by: '2027-03-10', version: 1,
+  fixtures: { pass: 'a.md', fail: 'b.md' },
 });
 const problems = (/** @type {any} */ r) => validateRules([r], root, checks);
 
@@ -63,4 +64,30 @@ test('config/rule.schema.json and the validator require the same fields', () => 
     delete r[f];
     assert.ok(problems(r).length > 0, `validator accepts a rule without ${f}`);
   }
+});
+
+test('a script and a render rule without fixtures each give one problem naming fixtures', () => {
+  for (const type of ['script', 'render']) {
+    const r = /** @type {any} */ ({ ...good(), type });
+    delete r.fixtures;
+    const p = problems(r);
+    assert.equal(p.length, 1, `${type}: ${p.join(' | ')}`);
+    assert.match(p[0], /R01: .*fixtures/);
+  }
+});
+
+test('a judged and a card rule need no fixtures', () => {
+  const judged = /** @type {any} */ ({ ...good(), type: 'judged', check: undefined, rubric: 'checks/ok.mjs' });
+  const card = /** @type {any} */ ({ ...good(), type: 'card', tier: 'ask', check: undefined, card_template: 'checks/ok.mjs' });
+  delete judged.fixtures;
+  delete card.fixtures;
+  for (const r of [judged, card]) {
+    assert.ok(!validateRules([r], root, checks).some(p => p.includes('fixtures')), r.type);
+  }
+});
+
+test('config/rule.schema.json requires fixtures for the same types as FIXTURE_TYPES', () => {
+  const schema = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../config/rule.schema.json'), 'utf8'));
+  assert.deepEqual(schema.allOf[0].if.properties.type.enum, FIXTURE_TYPES);
+  assert.deepEqual(schema.allOf[0].then.required, ['fixtures']);
 });

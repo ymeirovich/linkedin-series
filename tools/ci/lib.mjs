@@ -20,6 +20,8 @@ export const TIERS = ['auto', 'listed', 'ask'];
 export const TYPES = ['script', 'render', 'judged', 'card'];
 export const ARTIFACT_KINDS = ['teaser', 'article', 'narration', 'composition', 'render'];
 export const FORMATS = ['article', 'linkedin-only'];
+/** Rule types that must carry fixtures (tools/ci/build-fixtures.mjs builds them). config/rule.schema.json allOf says the same. */
+export const FIXTURE_TYPES = ['script', 'render'];
 export const SCHEMA_VERSION = 2;
 /** Fields every rule has had since schema 1, and the ones schema 2 added. config/rule.schema.json `required` = both. */
 export const BASE_RULE_FIELDS = ['id', 'theme', 'tier', 'type', 'level', 'applies_to', 'sources'];
@@ -114,6 +116,9 @@ export function validateRules(rules, root, checksDir) {
     }
     if (typeof r.review_by !== 'string' || !isRealDate(r.review_by)) problems.push(`${tag}: review_by must be a date like 2027-03-10`);
     if (!Number.isInteger(r.version) || r.version < 1) problems.push(`${tag}: version must be an integer of 1 or more`);
+    if (r.fixtures === undefined && FIXTURE_TYPES.includes(r.type)) {
+      problems.push(`${tag}: ${r.type} rule has no fixtures (tools/ci/fixtures/${tag}/pass and fail; see tools/ci/build-fixtures.mjs)`);
+    }
     if (r.fixtures !== undefined) {
       const fx = r.fixtures;
       const ok = fx && typeof fx === 'object' && !Array.isArray(fx) && Object.keys(fx).sort().join() === 'fail,pass'

@@ -6,6 +6,7 @@
   "type": "object",
   "required": ["id", "theme", "tier", "type", "level", "applies_to", "sources", "condition", "action", "owner", "review_by", "version"],
   "additionalProperties": false,
+  "allOf": [{ "if": { "properties": { "type": { "enum": ["script", "render"] } }, "required": ["type"] }, "then": { "required": ["fixtures"] } }],
   "properties": {
     "id": { "type": "string", "pattern": "^R\\d{2,}$" },
     "theme": { "type": "string", "minLength": 1 },
@@ -29,7 +30,7 @@
       "required": ["pass", "fail"],
       "additionalProperties": false,
       "properties": { "pass": { "type": "string" }, "fail": { "type": "string" } },
-      "description": "Optional in schema 2.0 of this run; SER-T0b makes it required for script and render rules."
+      "description": "Required for script and render rules since SER-T0b3 (see allOf); optional for judged and card rules."
     }
   }
 }
