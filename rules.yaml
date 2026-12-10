@@ -142,6 +142,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R09/pass, fail: tools/ci/fixtures/R09/fail}
     tier: auto
     type: script
     level: HIGH
@@ -157,6 +158,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R10/pass, fail: tools/ci/fixtures/R10/fail}
     tier: auto
     type: script
     level: HIGH
@@ -171,6 +173,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R11/pass, fail: tools/ci/fixtures/R11/fail}
     tier: auto
     type: script
     level: HIGH
@@ -186,6 +189,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R12/pass, fail: tools/ci/fixtures/R12/fail}
     tier: auto
     type: script
     level: HIGH
@@ -200,6 +204,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R13/pass, fail: tools/ci/fixtures/R13/fail}
     tier: auto
     type: script
     level: HIGH
@@ -214,6 +219,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R14/pass, fail: tools/ci/fixtures/R14/fail}
     tier: auto
     type: script
     level: MED
@@ -228,6 +234,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R15/pass, fail: tools/ci/fixtures/R15/fail}
     tier: auto
     type: script
     level: HIGH
@@ -242,6 +249,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R16/pass, fail: tools/ci/fixtures/R16/fail}
     tier: auto
     type: script
     level: MED
@@ -256,6 +264,7 @@ rules:
     owner: yitzchak
     review_by: 2027-03-10
     version: 1
+    fixtures: {pass: tools/ci/fixtures/R17/pass, fail: tools/ci/fixtures/R17/fail}
     tier: auto
     type: render
     level: HIGH

@@ -1,0 +1,11 @@
+{
+  "video": "fixture.mp4",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "durationSec": 10,
+  "compositionSha256": "5740c64c175ee53b31a01617d972a7caea918e7bf53fc2630a133c83078d3265",
+  "checks": {
+    "frame0": true,
+    "lastFrame": true,
+    "audio": true
+  }
+}

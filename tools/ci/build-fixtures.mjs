@@ -5,9 +5,12 @@
 //        buildFixtures(outDir, ids) is imported by tools/ci/test/build-fixtures.test.mjs, which checks that the
 //        committed tools/ci/fixtures/ equals what this file writes.
 // Output: one line per rule (`R03 pass 1 file · fail 1 file`) and a total line, at most 20 lines.
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CARDS_SOURCE, seriesJs } from '../cards.mjs';
+import { compositionHash, loadSeries } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SUBSTACK = JSON.parse(readFileSync(join(ROOT, 'config/series.json'), 'utf8')).substack.url;
@@ -81,6 +84,46 @@ const R01_ARTICLE = [
   'Now the script runs before every export. I stopped counting by hand.',
 ].join('\n') + '\n';
 
+/**
+ * A minimal composition page: the shell every composition fixture repeats.
+ * @param {string} body @param {string} [head] extra lines inside <head> @returns {string}
+ */
+export function page(body, head = '') {
+  return `<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n${head}</head>\n<body>\n${body}\n</body>\n</html>\n`;
+}
+
+/** Put composition files under `animation/`. @param {Files} files @returns {Files} */
+export function anim(files) {
+  return Object.fromEntries(Object.entries(files).map(([k, v]) => [`animation/${k}`, v]));
+}
+
+/**
+ * render-record.json for a composition: the hash is computed from the files by compositionHash (lib.mjs), over an
+ * in-memory build written to a temp dir, so it can never be typed by hand and never depends on the write order.
+ * @param {Files} comp composition files keyed relative to animation/ @param {number} durationSec @returns {object}
+ */
+export function renderRecord(comp, durationSec) {
+  const tmp = mkdtempSync(join(tmpdir(), 'fixture-comp-'));
+  try {
+    for (const [path, content] of Object.entries(comp)) {
+      mkdirSync(dirname(join(tmp, path)), { recursive: true });
+      writeFileSync(join(tmp, path), typeof content === 'string' ? content : JSON.stringify(content, null, 2) + '\n');
+    }
+    return {
+      video: 'fixture.mp4', sha256: '0'.repeat(64), durationSec, compositionSha256: compositionHash(tmp),
+      checks: { frame0: true, lastFrame: true, audio: true },
+    };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+const CAPTION_DIV = '<div id="captions">words on screen</div>';
+const R17_COMP = { 'index.html': page(CAPTION_DIV) };
+const R15_BASE = { 'index.html': page(CAPTION_DIV, '<script src="shared/series.js"></script>\n<script src="shared/series-cards.js"></script>\n<script>SeriesCards.closing(window.SERIES);</script>\n') };
+const R15_SERIES = { 'shared/series.js': seriesJs(loadSeries(ROOT)) };
+const R14_STAMP = '<p>A fixed line of text.</p>';
+
 /** @type {Record<string, Spec>} */
 export const SPECS = {
   R01: {
@@ -131,6 +174,45 @@ export const SPECS = {
   R08: {
     pass: { 'linkedin-teaser.md': teaser('A short post that talks about the process and says nothing about releases.') },
     fail: { 'linkedin-teaser.md': teaser('The tool shipped as v1.2 last week.'), 'fixture.json': { expect: 'version number' } },
+  },
+  R09: {
+    pass: anim({ 'index.html': page('<p class="t">Big enough.</p>', '<style>.t { font-size: 28px; }</style>\n') }),
+    fail: { ...anim({ 'index.html': page('<p class="t">Too small.</p>', '<style>.t { font-size: 20px; }</style>\n') }), 'fixture.json': { expect: 'under the 26px floor' } },
+  },
+  R10: {
+    pass: anim({ 'index.html': page('<p class="t">Signal text.</p>', '<style>.t { color: var(--yz-signal); background: var(--yz-signal-dim); }</style>\n') }),
+    fail: { ...anim({ 'index.html': page('<p class="t">Dim text.</p>', '<style>.t { color: var(--yz-signal-dim); }</style>\n') }), 'fixture.json': { expect: 'used as text colour' } },
+  },
+  R11: {
+    pass: anim({ 'index.html': page(CAPTION_DIV), 'scene-1.html': page('<div class="box" style="position: absolute; top: 400px;">Scene one.</div>') }),
+    fail: { ...anim({ 'index.html': page(CAPTION_DIV), 'scene-1.html': page('<div class="box" style="position: absolute; top: 950px;">Scene one.</div>') }), 'fixture.json': { expect: 'inside the caption band' } },
+  },
+  R12: {
+    pass: anim({ 'index.html': page('<p class="t">Own tokens.</p>', '<style>.t { background: var(--yz-ink); }</style>\n') }),
+    fail: { ...anim({ 'index.html': page('<p class="t">Borrowed token.</p>', '<style>.t { background: var(--sa-brand); }</style>\n') }), 'fixture.json': { expect: 'employer token' } },
+  },
+  R13: {
+    pass: anim({ 'index.html': page('<p>Local script.</p>', '<script src="vendor/a.js"></script>\n') }),
+    fail: { ...anim({ 'index.html': page('<p>Remote script.</p>', '<script src="https://x.invalid/a.js"></script>\n') }), 'fixture.json': { expect: 'loads from the network' } },
+  },
+  R14: {
+    pass: anim({
+      'index.html': page(R14_STAMP), 'shared/timing.js': 'window.TIMING = { scenes: [0, 10] };\n',
+      'build-timing.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('shared/timing.js', 'window.TIMING = { scenes: [0, 10] };\\n');\n",
+    }),
+    fail: { ...anim({ 'index.html': page(R14_STAMP), 'shared/timing.js': 'window.TIMING = { scenes: [0, 10] };\n' }), 'fixture.json': { expect: 'no generator script' } },
+  },
+  R15: {
+    pass: anim({ ...R15_BASE, ...R15_SERIES, 'shared/series-cards.js': readFileSync(join(ROOT, CARDS_SOURCE), 'utf8') }),
+    fail: { ...anim({ ...R15_BASE, ...R15_SERIES }), 'fixture.json': { expect: 'no shared/series-cards.js' } },
+  },
+  R16: {
+    pass: anim({ 'index.html': page(CAPTION_DIV) }),
+    fail: { ...anim({ 'index.html': page('<div id="title">no subtitles here</div>') }), 'fixture.json': { expect: 'no caption element' } },
+  },
+  R17: {
+    pass: { ...anim(R17_COMP), 'animation/render-record.json': renderRecord(R17_COMP, 60) },
+    fail: { ...anim(R17_COMP), 'animation/render-record.json': renderRecord(R17_COMP, 10), 'fixture.json': { expect: 'outside 30-120s' } },
   },
   R18: {
     pass: { 'linkedin-teaser.md': teaser('A short post that names its video.', ['**Attach:** x.mp4']) },
