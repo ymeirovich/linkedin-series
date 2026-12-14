@@ -25,8 +25,10 @@ npm run leak      # nothing on the redaction list is tracked
 npm run ci        # every rule has a home; every post checked; report in reports/ci-report.md
 ```
 `rules.yaml` has one entry per recurring decision **theme**, each with a home: a script check, a render check, a judged
-rubric or a decision card. CI fails when a rule has no working home, or a post marked `ready` or `scheduled` has a HIGH
-finding. Drafts are reported, not blocked; published posts are history.
+rubric or a decision card. CI fails when a rule has no working home, or a `ready`, `scheduled` or `published` post has a HIGH
+finding. Drafts are reported, not blocked. A published post may be waived in `config/waivers.json` (slug, reason, review date);
+after the date the gate is back on. Formats and artifact kinds live in `config/formats/*.json` and `config/artifact-kinds.json`:
+a new format = one spec file (+ a kind entry for a new output) + its rules, no code change; `format.test.mjs` proves it.
 
 **Rule schema.** Every rule carries `condition`, `action`, `owner`, `review_by` and `version` besides its theme, home and
 sources; `fixtures` (`{pass, fail}`) is required for script and render rules. The contract is `config/rule.schema.json`; `validateRules` in
