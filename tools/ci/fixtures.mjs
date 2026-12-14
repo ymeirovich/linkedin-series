@@ -11,38 +11,39 @@
 //    linkedin-teaser.md, substack-post.md, narration-script.md, a composition in animation/ (with index.html), a
 //    render record at animation/render-record.json, evidence files anywhere inside.
 //  - Optional fixture.json in each directory:
-//      format   'article' | 'linkedin-only' (default: the rule's first `formats` entry, else 'article')
+//      format   a name from config/formats/ (default: the rule's first `formats` entry, else the default format)
 //      evidence paths relative to the fixture directory
 //      env      environment variables set only while the check runs, then restored (R02 gets a synthetic pattern
 //               through REDACTION_PATTERNS_JSON this way, never the private list)
 //      expect   a substring; REQUIRED in every fail fixture, so it proves the check fires for the intended reason
 //  - Pass: the check returns no findings at all. Fail: at least one finding whose level (`f.level || rule.level`)
 //    equals the rule's level AND whose `msg` contains `expect`. A check that throws is a fixture problem.
-//  - A fixture holding none of the rule's `applies_to` kinds (render counts as present when animation/ has an
-//    index.html, as in run.mjs), or in a format the rule does not cover, is a problem: it would test nothing.
+//  - A fixture holding none of the rule's `applies_to` kinds (as presentKinds in lib.mjs counts them: render counts
+//    as present when animation/ has an index.html), or in a format the rule does not cover, is a problem: it would test nothing.
 //  - Rules without `fixtures` are skipped (they count in `total` only); T0b3 makes fixtures required.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { artifactsFor, loadRules, loadSeries } from './lib.mjs';
+import { artifactsFor, defaultVocabulary, loadRules, loadSeries, presentKinds } from './lib.mjs';
 
 /** @typedef {import('./lib.mjs').Rule} Rule */
 /** @typedef {import('./lib.mjs').Post} Post */
+/** @typedef {import('./lib.mjs').Vocabulary} Vocabulary */
 
 /** @param {Rule} rule */
 const isCheckRule = rule => rule.type === 'script' || rule.type === 'render';
 
 /**
  * fixture.json of a fixture directory, validated. Throws with a readable message when it is malformed.
- * @param {string} dirAbs @returns {{format?: string, evidence?: string[], env?: Record<string, string>, expect?: string}}
+ * @param {string} dirAbs @param {Vocabulary} vocab @returns {{format?: string, evidence?: string[], env?: Record<string, string>, expect?: string}}
  */
-function readFixtureConfig(dirAbs) {
+function readFixtureConfig(dirAbs, vocab) {
   const file = join(dirAbs, 'fixture.json');
   if (!existsSync(file)) return {};
   let cfg;
   try { cfg = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`fixture.json is not valid JSON (${/** @type {Error} */ (e).message})`); }
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('fixture.json must be an object');
-  if (cfg.format !== undefined && !['article', 'linkedin-only'].includes(cfg.format)) throw new Error(`fixture.json: unknown format "${cfg.format}"`);
+  if (cfg.format !== undefined && !Object.hasOwn(vocab.formats, cfg.format)) throw new Error(`fixture.json: unknown format "${cfg.format}"`);
   if (cfg.evidence !== undefined && !(Array.isArray(cfg.evidence) && cfg.evidence.every((/** @type {any} */ e) => typeof e === 'string'))) throw new Error('fixture.json: evidence must be a list of paths');
   if (cfg.env !== undefined && !(cfg.env && typeof cfg.env === 'object' && Object.values(cfg.env).every(v => typeof v === 'string'))) throw new Error('fixture.json: env must map names to strings');
   if (cfg.expect !== undefined && typeof cfg.expect !== 'string') throw new Error('fixture.json: expect must be a string');
@@ -51,12 +52,12 @@ function readFixtureConfig(dirAbs) {
 
 /**
  * The Post a fixture directory stands for.
- * @param {string} root @param {string} dir fixture directory (relative to root, or absolute) @param {Rule} rule
+ * @param {string} root @param {string} dir fixture directory (relative to root, or absolute) @param {Rule} rule @param {Vocabulary} [vocab]
  * @returns {Post}
  */
-export function fixturePost(root, dir, rule) {
+export function fixturePost(root, dir, rule, vocab = defaultVocabulary()) {
   const dirAbs = resolve(root, dir);
-  const cfg = readFixtureConfig(dirAbs);
+  const cfg = readFixtureConfig(dirAbs, vocab);
   const rel = relative(root, dirAbs);
   /** @type {Post} */
   const post = {
@@ -64,7 +65,7 @@ export function fixturePost(root, dir, rule) {
     title: `fixture ${rule.id} ${basename(dirAbs)}`,
     status: 'draft',
     dir: rel,
-    format: cfg.format || (rule.formats && rule.formats[0]) || 'article',
+    format: cfg.format || (rule.formats && rule.formats[0]) || vocab.defaultFormat,
     evidence: (cfg.evidence || []).map(e => join(rel, e)),
   };
   if (existsSync(join(dirAbs, 'animation'))) post.animation = join(rel, 'animation');
@@ -73,18 +74,18 @@ export function fixturePost(root, dir, rule) {
 
 /**
  * Run one side of a rule's fixtures. @returns {Promise<string[]>} problems, without the prefix
- * @param {Rule} rule @param {'pass'|'fail'} side @param {string} root @param {string} checksDir @param {any} series
+ * @param {Rule} rule @param {'pass'|'fail'} side @param {string} root @param {string} checksDir @param {any} series @param {Vocabulary} vocab
  */
-async function runSide(rule, side, root, checksDir, series) {
+async function runSide(rule, side, root, checksDir, series, vocab) {
   const dir = rule.fixtures && rule.fixtures[side];
   if (!dir) return [`rules.yaml has no fixtures.${side}`];
   const dirAbs = resolve(root, dir);
   if (!existsSync(dirAbs)) return [`directory not found: ${dir}`];
   let post, cfg;
-  try { post = fixturePost(root, dir, rule); cfg = readFixtureConfig(dirAbs); } catch (e) { return [/** @type {Error} */ (e).message]; }
-  if (rule.formats && !rule.formats.includes(post.format || 'article')) return [`format "${post.format}" is not one the rule covers (${rule.formats.join(', ')})`];
-  const art = artifactsFor(root, post);
-  const kinds = rule.applies_to.filter(k => (k === 'render' ? Boolean(art.composition) : Boolean(/** @type {any} */ (art)[k])));
+  try { post = fixturePost(root, dir, rule, vocab); cfg = readFixtureConfig(dirAbs, vocab); } catch (e) { return [/** @type {Error} */ (e).message]; }
+  if (rule.formats && !rule.formats.includes(post.format || vocab.defaultFormat)) return [`format "${post.format}" is not one the rule covers (${rule.formats.join(', ')})`];
+  const art = artifactsFor(root, post, vocab);
+  const kinds = presentKinds(art, rule.applies_to, vocab);
   if (kinds.length === 0) return [`holds none of the rule's kinds (${rule.applies_to.join(', ')}): it would test nothing`];
   if (side === 'fail' && !cfg.expect) return ['fixture.json needs "expect" (a substring of the finding this fixture must trigger)'];
 
@@ -111,10 +112,10 @@ async function runSide(rule, side, root, checksDir, series) {
 }
 
 /**
- * @param {Rule[]} rules @param {string} root @param {string} checksDir @param {any} series
+ * @param {Rule[]} rules @param {string} root @param {string} checksDir @param {any} series @param {Vocabulary} [vocab]
  * @returns {Promise<{problems: string[], covered: number, total: number}>}
  */
-export async function checkFixtures(rules, root, checksDir, series) {
+export async function checkFixtures(rules, root, checksDir, series, vocab = defaultVocabulary()) {
   /** @type {string[]} */
   const problems = [];
   let covered = 0;
@@ -123,7 +124,7 @@ export async function checkFixtures(rules, root, checksDir, series) {
     if (!rule.fixtures) continue;
     covered++;
     for (const side of /** @type {const} */ (['pass', 'fail'])) {
-      for (const p of await runSide(rule, side, root, checksDir, series)) problems.push(`${rule.id} ${side} fixture: ${p}`);
+      for (const p of await runSide(rule, side, root, checksDir, series, vocab)) problems.push(`${rule.id} ${side} fixture: ${p}`);
     }
   }
   return { problems, covered, total: checked.length };

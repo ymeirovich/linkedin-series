@@ -7,15 +7,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkFixtures } from './fixtures.mjs';
-import { artifactsFor, formatOf, loadPosts, loadRules, loadSeries, pastReview, sha256File, validateRules } from './lib.mjs';
+import {
+  artifactsFor, formatOf, loadPosts, loadRules, loadSeries, loadVocabulary, missingRequired, pastReview, presentKinds, sha256File,
+  validateRules, validateVocabulary,
+} from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHECKS = join(ROOT, 'tools/ci/checks');
-/** Artifacts a post must have before it can be `ready`, by format. */
-const REQUIRED_WHEN_ENFORCED = {
-  article: ['teaser', 'article', 'narration', 'composition', 'render'],
-  'linkedin-only': ['teaser', 'narration', 'composition', 'render'],
-};
 
 /** Human touches logged for a post in hitl_log.tsv (column 4 is the count). @param {string} root @param {string} slug */
 function hitlTouches(root, slug) {
@@ -44,7 +42,13 @@ async function main() {
   const argPost = process.argv.includes('--post') ? process.argv[process.argv.indexOf('--post') + 1] : null;
   const series = loadSeries(ROOT);
   const rules = loadRules(ROOT);
-  const problems = validateRules(rules, ROOT, CHECKS);
+  const vocab = loadVocabulary(ROOT);
+  const allPosts = loadPosts(ROOT);
+  const problems = [
+    ...validateVocabulary(vocab),
+    ...validateRules(rules, ROOT, CHECKS, vocab),
+    ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
+  ];
   const lines = [];
   const report = ['# Series CI report', ''];
   const tiers = { auto: 0, listed: 0, ask: 0 };
@@ -57,7 +61,7 @@ async function main() {
   }
   lines.push(`rules ${rules.length}: auto ${tiers.auto} · listed for veto ${tiers.listed} · ask (cards) ${tiers.ask} — every rule has a home`);
 
-  const fx = await checkFixtures(rules, ROOT, CHECKS, series);
+  const fx = await checkFixtures(rules, ROOT, CHECKS, series, vocab);
   if (fx.problems.length) {
     console.log(`FAIL rule fixtures: ${fx.problems.length}`);
     for (const p of fx.problems.slice(0, 15)) console.log(`  ${p}`);
@@ -78,11 +82,12 @@ async function main() {
   for (const r of rules) if (r.check && !modules[r.check]) modules[r.check] = (await import(pathToFileURL(join(CHECKS, `${r.check}.mjs`)).href)).default;
 
   let failed = false;
-  const posts = loadPosts(ROOT).filter(p => !argPost || p.slug === argPost);
+  const posts = allPosts.filter(p => !argPost || p.slug === argPost);
   if (argPost && posts.length === 0) { console.log(`no post "${argPost}" in config/posts.json`); process.exit(1); }
 
   for (const post of posts) {
-    const art = artifactsFor(ROOT, post);
+    const art = artifactsFor(ROOT, post, vocab);
+    const format = formatOf(post, vocab);
     const enforced = series.enforcedStatuses.includes(post.status);
     /** @type {{rule: string, theme: string, level: string, file?: string, line?: number, msg: string}[]} */
     const findings = [];
@@ -90,16 +95,13 @@ async function main() {
     let clean = 0;
 
     if (enforced) {
-      for (const k of REQUIRED_WHEN_ENFORCED[formatOf(post)]) {
-        const present = k === 'render' ? art.render && existsSync(art.render) : art[k];
-        if (!present) findings.push({ rule: '-', theme: 'complete post', level: 'HIGH', msg: `missing ${k}` });
-      }
+      for (const k of missingRequired(art, format, vocab)) findings.push({ rule: '-', theme: 'complete post', level: 'HIGH', msg: `missing ${k}` });
     }
 
     for (const rule of rules) {
       if (rule.type === 'card') continue;
-      if (rule.formats && !rule.formats.includes(formatOf(post))) continue;
-      const kinds = rule.applies_to.filter(k => (k === 'render' ? Boolean(art.composition) : Boolean(art[k])));
+      if (rule.formats && !rule.formats.includes(format)) continue;
+      const kinds = presentKinds(art, rule.applies_to, vocab);
       if (kinds.length === 0) continue;
       evaluated++;
       let raw;

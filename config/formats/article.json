@@ -1,0 +1,7 @@
+{
+  "note": "Post format spec. File name = format name. requiredWhenEnforced: artifact kinds (config/artifact-kinds.json) a post must have before it can be ready.",
+  "format": "article",
+  "description": "LinkedIn teaser + Substack article + animated video (the default format).",
+  "default": true,
+  "requiredWhenEnforced": ["teaser", "article", "narration", "composition", "render"]
+}

@@ -3,7 +3,8 @@
 // Usage: imported by tools/ci/run.mjs, the checks in tools/ci/checks/ and the record tools.
 // Output: none (library).
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import YAML from 'yaml';
 
@@ -18,8 +19,6 @@ import YAML from 'yaml';
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
 export const TIERS = ['auto', 'listed', 'ask'];
 export const TYPES = ['script', 'render', 'judged', 'card'];
-export const ARTIFACT_KINDS = ['teaser', 'article', 'narration', 'composition', 'render'];
-export const FORMATS = ['article', 'linkedin-only'];
 /** Rule types that must carry fixtures (tools/ci/build-fixtures.mjs builds them). config/rule.schema.json allOf says the same. */
 export const FIXTURE_TYPES = ['script', 'render'];
 export const SCHEMA_VERSION = 2;
@@ -28,8 +27,77 @@ export const BASE_RULE_FIELDS = ['id', 'theme', 'tier', 'type', 'level', 'applie
 export const NEW_RULE_FIELDS = ['condition', 'action', 'owner', 'review_by', 'version'];
 export const REQUIRED_RULE_FIELDS = [...BASE_RULE_FIELDS, ...NEW_RULE_FIELDS];
 
-/** A post's format; posts without one are `article` (LinkedIn post + Substack article + video). @param {Post} post */
-export const formatOf = post => post.format || 'article';
+/**
+ * @typedef {{in: string, files?: string[], dirWith?: string, file?: string, appliesWhen?: string}} Locator
+ * @typedef {{format: string, description?: string, default?: boolean, requiredWhenEnforced: string[], file: string}} FormatSpec
+ * @typedef {{kinds: Record<string, Locator>, formats: Record<string, FormatSpec>, defaultFormat: string, loadProblems: string[]}} Vocabulary
+ */
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const LOCATOR_SITES = ['post', 'animation'];
+
+/**
+ * The series vocabulary, read from config/artifact-kinds.json (artifact kinds and where each is found) and
+ * config/formats/*.json (one spec per post format). Unreadable files become `loadProblems`; validateVocabulary reports them.
+ * @param {string} root @returns {Vocabulary}
+ */
+export function loadVocabulary(root) {
+  /** @type {string[]} */
+  const loadProblems = [];
+  const readJson = (/** @type {string} */ file) => {
+    try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
+      loadProblems.push(`${relative(root, file)}: ${/** @type {Error} */ (e).message}`);
+      return null;
+    }
+  };
+  const kindsDoc = readJson(join(root, 'config/artifact-kinds.json'));
+  const kinds = kindsDoc && kindsDoc.kinds && typeof kindsDoc.kinds === 'object' ? kindsDoc.kinds : {};
+  /** @type {Record<string, FormatSpec>} */
+  const formats = {};
+  const dir = join(root, 'config/formats');
+  const files = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).sort() : [];
+  if (!files.length) loadProblems.push('config/formats: no format specs');
+  for (const f of files) {
+    const doc = readJson(join(dir, f));
+    if (doc && typeof doc === 'object') formats[f.slice(0, -'.json'.length)] = { ...doc, file: f };
+  }
+  const defaults = Object.keys(formats).filter(n => formats[n].default === true);
+  return { kinds, formats, defaultFormat: defaults[0] || '', loadProblems };
+}
+
+/** @type {Vocabulary | undefined} */
+let cachedVocabulary;
+/** The vocabulary of this repo, for callers that pass none. @returns {Vocabulary} */
+export const defaultVocabulary = () => (cachedVocabulary ??= loadVocabulary(REPO_ROOT));
+
+/**
+ * Consistency of the vocabulary files. @param {Vocabulary} vocab @returns {string[]} problems, empty when consistent
+ */
+export function validateVocabulary(vocab) {
+  const problems = [...vocab.loadProblems];
+  const known = new Set(Object.keys(vocab.kinds));
+  for (const [name, loc] of Object.entries(vocab.kinds)) {
+    const tag = `config/artifact-kinds.json kind "${name}"`;
+    if (!loc || !LOCATOR_SITES.includes(loc.in)) { problems.push(`${tag}: "in" must be one of ${LOCATOR_SITES.join(', ')}`); continue; }
+    if (loc.in === 'post' && !(Array.isArray(loc.files) && loc.files.length && loc.files.every(f => typeof f === 'string' && f))) problems.push(`${tag}: a post kind needs "files", a list of file names`);
+    if (loc.in === 'animation' && !(typeof loc.dirWith === 'string' && loc.dirWith) && !(typeof loc.file === 'string' && loc.file)) problems.push(`${tag}: an animation kind needs "dirWith" or "file"`);
+    if (loc.appliesWhen !== undefined && !known.has(loc.appliesWhen)) problems.push(`${tag}: appliesWhen names unknown kind "${loc.appliesWhen}"`);
+  }
+  const names = Object.keys(vocab.formats);
+  const defaults = names.filter(n => vocab.formats[n].default === true);
+  if (names.length && defaults.length !== 1) problems.push(`config/formats: exactly one format must have "default": true (found ${defaults.length})`);
+  for (const n of names) {
+    const spec = vocab.formats[n];
+    const tag = `config/formats/${spec.file}`;
+    if (spec.format !== n) problems.push(`${tag}: "format" must be "${n}" (the file name)`);
+    if (!Array.isArray(spec.requiredWhenEnforced)) problems.push(`${tag}: requiredWhenEnforced must be a list of artifact kinds`);
+    else for (const k of spec.requiredWhenEnforced) if (!known.has(k)) problems.push(`${tag}: requiredWhenEnforced names unknown kind "${k}"`);
+  }
+  return problems;
+}
+
+/** A post's format; posts without one get the default format. @param {Post} post @param {Vocabulary} [vocab] */
+export const formatOf = (post, vocab = defaultVocabulary()) => post.format || vocab.defaultFormat;
 
 /** @param {string} root */
 export function loadSeries(root) {
@@ -79,8 +147,9 @@ export function loadRules(root) {
  * @param {Rule[]} rules @param {string} root @param {string} checksDir
  * @returns {string[]} problems, empty when every rule is enforceable
  */
-export function validateRules(rules, root, checksDir) {
+export function validateRules(rules, root, checksDir, vocab = defaultVocabulary()) {
   const problems = [];
+  const formatNames = Object.keys(vocab.formats);
   const seen = new Set();
   for (const r of rules) {
     const tag = r.id || '(no id)';
@@ -92,11 +161,11 @@ export function validateRules(rules, root, checksDir) {
     if (!TYPES.includes(r.type)) problems.push(`${tag}: type must be one of ${TYPES.join(', ')}`);
     if (!LEVELS.includes(r.level)) problems.push(`${tag}: level must be one of ${LEVELS.join(', ')}`);
     if (!Array.isArray(r.sources) || r.sources.length === 0) problems.push(`${tag}: no sources (where the rule came from)`);
-    if (r.formats !== undefined && (!Array.isArray(r.formats) || r.formats.some(f => !FORMATS.includes(f)))) {
-      problems.push(`${tag}: formats must be a list of ${FORMATS.join(', ')}`);
+    if (r.formats !== undefined && (!Array.isArray(r.formats) || r.formats.some(f => !formatNames.includes(f)))) {
+      problems.push(`${tag}: formats must be a list of ${formatNames.join(', ')}`);
     }
     if (!Array.isArray(r.applies_to)) problems.push(`${tag}: applies_to must be a list`);
-    else for (const k of r.applies_to) if (!ARTIFACT_KINDS.includes(k)) problems.push(`${tag}: unknown artifact kind "${k}"`);
+    else for (const k of r.applies_to) if (!Object.hasOwn(vocab.kinds, k)) problems.push(`${tag}: unknown artifact kind "${k}"`);
     if (r.type === 'script' || r.type === 'render') {
       if (!r.check) problems.push(`${tag}: ${r.type} rule has no check`);
       else if (!existsSync(join(checksDir, `${r.check}.mjs`))) problems.push(`${tag}: check "${r.check}" not found in tools/ci/checks/`);
@@ -151,31 +220,52 @@ function firstExisting(dir, names) {
 }
 
 /**
- * The files that make up a post, by artifact kind. Missing kinds are null.
- * @param {string} root @param {Post} post
+ * The files that make up a post, by artifact kind (config/artifact-kinds.json). Missing kinds are null.
+ * @param {string} root @param {Post} post @param {Vocabulary} [vocab]
  */
-export function artifactsFor(root, post) {
+export function artifactsFor(root, post, vocab = defaultVocabulary()) {
   const dir = join(root, post.dir);
   const anim = post.animation ? join(root, post.animation) : null;
-  return {
-    teaser: firstExisting(dir, ['linkedin-teaser.md', 'linkedin-post.md']),
-    article: firstExisting(dir, ['substack-post.md']),
-    narration: firstExisting(dir, ['narration-script.md', 'foca-narration-import.md']),
-    composition: anim && existsSync(join(anim, 'index.html')) ? anim : null,
-    render: anim && existsSync(anim) ? join(anim, 'render-record.json') : null,
-    judgeRecord: join(dir, 'judge-record.json'),
-    evidence: (post.evidence || []).map(e => join(root, e)),
-  };
+  /** @type {Record<string, any>} */
+  const art = {};
+  for (const [name, loc] of Object.entries(vocab.kinds)) {
+    if (loc.in === 'post') art[name] = firstExisting(dir, loc.files || []);
+    else if (loc.dirWith) art[name] = anim && existsSync(join(anim, loc.dirWith)) ? anim : null;
+    else art[name] = anim && existsSync(anim) && loc.file ? join(anim, loc.file) : null;
+  }
+  art.judgeRecord = join(dir, 'judge-record.json');
+  art.evidence = (post.evidence || []).map(e => join(root, e));
+  return art;
+}
+
+/**
+ * The kinds a rule can look at for this post: a kind counts when its file is found, or, for a kind with `appliesWhen`,
+ * when the kind it names is found (a render rule runs on any composition, with or without a render record).
+ * @param {any} art @param {string[]} kinds @param {Vocabulary} [vocab] @returns {string[]}
+ */
+export function presentKinds(art, kinds, vocab = defaultVocabulary()) {
+  return kinds.filter(k => Boolean(art[vocab.kinds[k] && vocab.kinds[k].appliesWhen ? vocab.kinds[k].appliesWhen : k]));
+}
+
+/**
+ * The kinds a format requires that the post does not have: the file must exist (a render record has to be there, not just expected).
+ * @param {any} art @param {string} format @param {Vocabulary} [vocab] @returns {string[]}
+ */
+export function missingRequired(art, format, vocab = defaultVocabulary()) {
+  const spec = vocab.formats[format];
+  if (!spec) return [];
+  return spec.requiredWhenEnforced.filter(k => !(art[k] && (!vocab.kinds[k].file || existsSync(art[k]))));
 }
 
 const SKIP_DIRS = new Set(['vendor', 'renders', 'node_modules', 'narration', 'frames', 'audio', '.thumbnails', '.hyperframes', 'fonts', 'source']);
 const SOURCE_EXT = /\.(html|js|mjs|css|json)$/;
 
 /**
- * Text source files of a composition (no vendored libraries, renders, audio or the render record).
- * @param {string} dir @returns {string[]}
+ * Text source files of a composition (no vendored libraries, renders, audio or the files animation kinds name, e.g. the render record).
+ * @param {string} dir @param {Vocabulary} [vocab] @returns {string[]}
  */
-export function compositionFiles(dir) {
+export function compositionFiles(dir, vocab = defaultVocabulary()) {
+  const skipNames = new Set(['package-lock.json', ...Object.values(vocab.kinds).filter(l => l.in === 'animation' && l.file).map(l => /** @type {string} */ (l.file))]);
   /** @type {string[]} */
   const out = [];
   const walk = (/** @type {string} */ d) => {
@@ -183,7 +273,7 @@ export function compositionFiles(dir) {
       const p = join(d, name);
       if (statSync(p).isDirectory()) { if (!SKIP_DIRS.has(name)) walk(p); continue; }
       if (!SOURCE_EXT.test(name)) continue;
-      if (name === 'render-record.json' || name === 'package-lock.json') continue;
+      if (skipNames.has(name)) continue;
       out.push(p);
     }
   };

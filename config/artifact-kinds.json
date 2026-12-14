@@ -1,0 +1,10 @@
+{
+  "note": "Artifact kinds of a post and where tools/ci/lib.mjs finds each one. in=post: first existing file of `files` in the post folder. in=animation: `dirWith` = the animation folder when it holds that file; `file` = that file inside the animation folder. appliesWhen: for rule matching the kind counts as present when the named kind is present; for completeness its file must exist. Add a kind here, then name it in config/formats/*.json and in a rule's applies_to.",
+  "kinds": {
+    "teaser": { "in": "post", "files": ["linkedin-teaser.md", "linkedin-post.md"] },
+    "article": { "in": "post", "files": ["substack-post.md"] },
+    "narration": { "in": "post", "files": ["narration-script.md", "foca-narration-import.md"] },
+    "composition": { "in": "animation", "dirWith": "index.html" },
+    "render": { "in": "animation", "file": "render-record.json", "appliesWhen": "composition" }
+  }
+}

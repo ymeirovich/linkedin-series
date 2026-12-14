@@ -1,0 +1,6 @@
+{
+  "note": "Post format spec. File name = format name. requiredWhenEnforced: artifact kinds (config/artifact-kinds.json) a post must have before it can be ready.",
+  "format": "linkedin-only",
+  "description": "LinkedIn post + animated video, no Substack article.",
+  "requiredWhenEnforced": ["teaser", "narration", "composition", "render"]
+}
