@@ -205,6 +205,44 @@ function isRealDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+/** @typedef {{slug: string, reason: string, review_by: string}} Waiver */
+
+/** Waivers from config/waivers.json (none when the file is absent). @param {string} root @returns {Waiver[]} */
+export function loadWaivers(root) {
+  const file = join(root, 'config/waivers.json');
+  if (!existsSync(file)) return [];
+  const doc = JSON.parse(readFileSync(file, 'utf8'));
+  return Array.isArray(doc.waivers) ? doc.waivers : [];
+}
+
+/** @param {Waiver[]} waivers @param {Post[]} posts @returns {string[]} problems */
+export function validateWaivers(waivers, posts) {
+  const problems = [];
+  const slugs = new Set(posts.map(p => p.slug));
+  const seen = new Set();
+  for (const [i, w] of waivers.entries()) {
+    const tag = `config/waivers.json #${i + 1} (${w && w.slug})`;
+    if (!w || !slugs.has(w.slug)) problems.push(`${tag}: no post with that slug`);
+    if (w && seen.has(w.slug)) problems.push(`${tag}: duplicate waiver`);
+    if (w) seen.add(w.slug);
+    if (!w || typeof w.reason !== 'string' || !w.reason.trim()) problems.push(`${tag}: no reason`);
+    if (!w || typeof w.review_by !== 'string' || !isRealDate(w.review_by)) problems.push(`${tag}: review_by must be a date like 2027-03-31`);
+  }
+  return problems;
+}
+
+/**
+ * The gate for a post: enforced when its status is in series.enforcedStatuses; waived when it is enforced and a waiver
+ * names it with a review_by on or after `today` (an expired waiver no longer waives).
+ * @param {Post} post @param {{enforcedStatuses: string[]}} series @param {Waiver[]} waivers @param {string} today YYYY-MM-DD
+ * @returns {{enforced: boolean, waived: boolean, waiver: Waiver | null}}
+ */
+export function gateFor(post, series, waivers, today) {
+  const enforced = series.enforcedStatuses.includes(post.status);
+  const waiver = waivers.find(w => w.slug === post.slug) || null;
+  return { enforced, waived: enforced && waiver !== null && isRealDate(waiver.review_by) && waiver.review_by >= today, waiver };
+}
+
 /**
  * Rules whose review_by is before `today`. Not a validation problem: run.mjs lists them as MED lines.
  * @param {Rule[]} rules @param {string} today YYYY-MM-DD @returns {Rule[]}

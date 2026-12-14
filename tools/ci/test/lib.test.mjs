@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  articleBody, compositionHash, extractNumbers, extractTeaserCopy, numberInEvidence, validateRules, wordCount,
+  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, numberInEvidence, validateRules, validateWaivers, wordCount,
 } from '../lib.mjs';
 
 test('extractTeaserCopy takes the lines between "**Post copy" and the first ---', () => {
@@ -66,4 +66,32 @@ test('compositionHash changes when a scene changes and ignores vendor and render
   assert.equal(compositionHash(dir), h1);
   writeFileSync(join(dir, 'scenes', 'scene1.js'), 'b');
   assert.notEqual(compositionHash(dir), h1);
+});
+
+const SERIES = { enforcedStatuses: ['ready', 'scheduled', 'published'] };
+const WAIVERS = [{ slug: 'wk-01', reason: 'older than the rules', review_by: '2027-03-31' }];
+const gate = (/** @type {string} */ slug, /** @type {string} */ status, /** @type {string} */ today) =>
+  gateFor(/** @type {any} */ ({ slug, status }), SERIES, WAIVERS, today);
+
+test('gateFor: a draft is not enforced, a ready post is enforced and not waived', () => {
+  assert.deepEqual(gate('wk-09', 'draft', '2026-12-14'), { enforced: false, waived: false, waiver: null });
+  assert.deepEqual(gate('wk-09', 'ready', '2026-12-14'), { enforced: true, waived: false, waiver: null });
+});
+
+test('gateFor: a published post with an unexpired waiver is waived, with an expired one it is gated again', () => {
+  const waived = gate('wk-01', 'published', '2027-03-31');
+  assert.equal(waived.enforced, true);
+  assert.equal(waived.waived, true);
+  assert.equal(waived.waiver?.review_by, '2027-03-31');
+  const expired = gate('wk-01', 'published', '2027-04-01');
+  assert.equal(expired.enforced, true);
+  assert.equal(expired.waived, false);
+});
+
+test('validateWaivers reports an unknown slug, an empty reason and a bad date', () => {
+  const posts = /** @type {any} */ ([{ slug: 'wk-01' }]);
+  assert.deepEqual(validateWaivers(WAIVERS, posts), []);
+  assert.ok(validateWaivers([{ slug: 'wk-99', reason: 'r', review_by: '2027-03-31' }], posts).some(p => p.includes('no post with that slug')));
+  assert.ok(validateWaivers([{ slug: 'wk-01', reason: 'r', review_by: '2027-02-30' }], posts).some(p => p.includes('review_by must be a date')));
+  assert.ok(validateWaivers([{ slug: 'wk-01', reason: ' ', review_by: '2027-03-31' }], posts).some(p => p.includes('no reason')));
 });

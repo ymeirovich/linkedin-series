@@ -8,7 +8,8 @@
   "cadence": "weekly",
   "enforcedStatuses": [
     "ready",
-    "scheduled"
+    "scheduled",
+    "published"
   ],
   "statuses": [
     "idea",

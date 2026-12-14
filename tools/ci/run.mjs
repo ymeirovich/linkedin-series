@@ -1,15 +1,16 @@
 // @ts-check
 // Purpose: series CI. First checks that every rule in rules.yaml has a working home, then runs each rule against each post.
 // Usage: node tools/ci/run.mjs [--post <slug>]
-//        exit 1 when a rule has no home, or a post whose status is enforced (ready, scheduled) has a HIGH finding.
+//        exit 1 when a rule has no home, the vocabulary or waivers are inconsistent, or a post whose status is enforced
+//        (config/series.json enforcedStatuses) has a HIGH finding and no unexpired waiver (config/waivers.json).
 // Output: at most 20 summary lines; the full report goes to reports/ci-report.md.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkFixtures } from './fixtures.mjs';
 import {
-  artifactsFor, formatOf, loadPosts, loadRules, loadSeries, loadVocabulary, missingRequired, pastReview, presentKinds, sha256File,
-  validateRules, validateVocabulary,
+  artifactsFor, formatOf, gateFor, loadPosts, loadRules, loadSeries, loadVocabulary, loadWaivers, missingRequired, pastReview, presentKinds,
+  sha256File, validateRules, validateVocabulary, validateWaivers,
 } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -44,9 +45,12 @@ async function main() {
   const rules = loadRules(ROOT);
   const vocab = loadVocabulary(ROOT);
   const allPosts = loadPosts(ROOT);
+  const waivers = loadWaivers(ROOT);
+  const today = new Date().toISOString().slice(0, 10);
   const problems = [
     ...validateVocabulary(vocab),
     ...validateRules(rules, ROOT, CHECKS, vocab),
+    ...validateWaivers(waivers, allPosts),
     ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
   ];
   const lines = [];
@@ -69,7 +73,7 @@ async function main() {
   }
   lines.push(`fixtures: ${fx.covered} of ${fx.total} script/render rules — all behave`);
 
-  const stale = pastReview(rules, new Date().toISOString().slice(0, 10));
+  const stale = pastReview(rules, today);
   if (stale.length) {
     lines.push(`MED ${stale.length} rule(s) past their review date: ${stale.map(r => r.id).join(', ')}`);
     report.push('## Rules', '', '| Level | Rule | Theme | Finding |', '|---|---|---|---|');
@@ -88,7 +92,7 @@ async function main() {
   for (const post of posts) {
     const art = artifactsFor(ROOT, post, vocab);
     const format = formatOf(post, vocab);
-    const enforced = series.enforcedStatuses.includes(post.status);
+    const { enforced, waived, waiver } = gateFor(post, series, waivers, today);
     /** @type {{rule: string, theme: string, level: string, file?: string, line?: number, msg: string}[]} */
     const findings = [];
     let evaluated = 0;
@@ -116,8 +120,8 @@ async function main() {
 
     const count = (/** @type {string} */ l) => findings.filter(f => f.level === l).length;
     const high = count('HIGH');
-    const gate = enforced ? (high ? 'FAIL' : 'PASS') : `not enforced (${post.status})`;
-    if (enforced && high) failed = true;
+    const gate = waived ? `WAIVED until ${waiver?.review_by} (${waiver?.reason})` : enforced ? (high ? 'FAIL' : 'PASS') : `not enforced (${post.status})`;
+    if (enforced && !waived && high) failed = true;
     const touches = hitlTouches(ROOT, post.slug);
     lines.push(`${post.slug.padEnd(15)} HIGH ${high} · MED ${count('MED')} · LOW ${count('LOW')} · rules clean ${clean}/${evaluated} · human touches ${touches} · gate ${gate}`);
 

@@ -1,0 +1,10 @@
+{
+  "note": "Posts whose gate is waived. A published post is gated like a ready one; a waiver names the post, the reason and a review date. After review_by the waiver no longer applies and the gate is back on. Findings are still reported while waived.",
+  "waivers": [
+    {
+      "slug": "wk-01",
+      "reason": "published before the type-size, closing-card, render-record and judged-rubric rules existed",
+      "review_by": "2027-03-31"
+    }
+  ]
+}
