@@ -46,6 +46,14 @@ fixture fails the run. Fixtures are required for script and render rules; `npm r
 After rendering a video: `node tools/ci/render-record.mjs --post <slug> --video <path.mp4>` and commit the record.
 After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --rule R19 --pass true --model <name> --note "..."`.
 
+## Results
+A post record also carries `post_type` (`proof`, `opinion`, `teach`, `story`; a label), `link_placement` (`post-end`,
+`first-comment`, `none`), `opener` (opening-pattern id or null), `published_at` and `post_url`; the allowed values live in
+`config/series.json`. A published post must have `published_at`, `post_url` and `link_placement`, or `npm run ci` fails.
+Metrics are defined in `config/metrics.json`: adding a metric is one entry, no code change (`tools/metrics/metrics.mjs`).
+A missing count gives `null` with a reason (`missing_reference`, `invalid_input`), never a guess. The LinkedIn analytics
+export is manual, one per four posts; SER-M1b reads it into `private/metrics/`.
+
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
 its check in the same commit. A ruling without a check is not finished.
