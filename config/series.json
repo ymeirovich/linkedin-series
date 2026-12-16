@@ -17,5 +17,7 @@
     "ready",
     "scheduled",
     "published"
-  ]
+  ],
+  "postTypes": ["proof", "opinion", "teach", "story"],
+  "linkPlacements": ["post-end", "first-comment", "none"]
 }

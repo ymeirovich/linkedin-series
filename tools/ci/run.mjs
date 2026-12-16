@@ -1,7 +1,7 @@
 // @ts-check
 // Purpose: series CI. First checks that every rule in rules.yaml has a working home, then runs each rule against each post.
 // Usage: node tools/ci/run.mjs [--post <slug>]
-//        exit 1 when a rule has no home, the vocabulary or waivers are inconsistent, or a post whose status is enforced
+//        exit 1 when a rule has no home, the vocabulary, waivers or post records are inconsistent, or a post whose status is enforced
 //        (config/series.json enforcedStatuses) has a HIGH finding and no unexpired waiver (config/waivers.json).
 // Output: at most 20 summary lines; the full report goes to reports/ci-report.md.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkFixtures } from './fixtures.mjs';
 import {
   artifactsFor, formatOf, gateFor, loadPosts, loadRules, loadSeries, loadVocabulary, loadWaivers, missingRequired, pastReview, presentKinds,
-  sha256File, validateRules, validateVocabulary, validateWaivers,
+  sha256File, validatePosts, validateRules, validateVocabulary, validateWaivers,
 } from './lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -51,6 +51,7 @@ async function main() {
     ...validateVocabulary(vocab),
     ...validateRules(rules, ROOT, CHECKS, vocab),
     ...validateWaivers(waivers, allPosts),
+    ...validatePosts(allPosts, series),
     ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
   ];
   const lines = [];

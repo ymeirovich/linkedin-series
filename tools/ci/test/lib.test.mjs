@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, numberInEvidence, validateRules, validateWaivers, wordCount,
+  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, numberInEvidence, validatePosts, validateRules, validateWaivers, wordCount,
 } from '../lib.mjs';
 
 test('extractTeaserCopy takes the lines between "**Post copy" and the first ---', () => {
@@ -94,4 +94,32 @@ test('validateWaivers reports an unknown slug, an empty reason and a bad date', 
   assert.ok(validateWaivers([{ slug: 'wk-99', reason: 'r', review_by: '2027-03-31' }], posts).some(p => p.includes('no post with that slug')));
   assert.ok(validateWaivers([{ slug: 'wk-01', reason: 'r', review_by: '2027-02-30' }], posts).some(p => p.includes('review_by must be a date')));
   assert.ok(validateWaivers([{ slug: 'wk-01', reason: ' ', review_by: '2027-03-31' }], posts).some(p => p.includes('no reason')));
+});
+
+const POST_SERIES = { postTypes: ['proof', 'opinion', 'teach', 'story'], linkPlacements: ['post-end', 'first-comment', 'none'] };
+const PUBLISHED = { slug: 'wk-01', status: 'published', post_type: 'teach', link_placement: 'post-end', opener: null,
+  published_at: '2026-08-29', post_url: 'https://www.linkedin.com/posts/x-123/' };
+const checkPosts = (/** @type {any[]} */ posts) => validatePosts(posts, POST_SERIES);
+
+test('validatePosts: a good published post and a draft with none of the new fields have no problems', () => {
+  assert.deepEqual(checkPosts([PUBLISHED]), []);
+  assert.deepEqual(checkPosts([{ slug: 'wk-09', status: 'draft' }]), []);
+});
+
+test('validatePosts: a published post missing post_url, published_at or link_placement is named', () => {
+  const { post_url, ...noUrl } = PUBLISHED;
+  assert.ok(checkPosts([noUrl]).some(p => p.includes('wk-01') && p.includes('post_url')));
+  assert.ok(checkPosts([{ ...PUBLISHED, post_url: 'https://example.com/x' }]).some(p => p.includes('post_url')));
+  const { link_placement, ...noPlacement } = PUBLISHED;
+  assert.ok(checkPosts([noPlacement]).some(p => p.includes('link_placement')));
+  const { post_type, ...noType } = PUBLISHED;
+  assert.deepEqual(checkPosts([noType]), []);
+});
+
+test('validatePosts: a bad published_at, an unknown post_type or link_placement and a blank opener are reported', () => {
+  assert.ok(checkPosts([{ ...PUBLISHED, published_at: '2026-02-30' }]).some(p => p.includes('published_at')));
+  assert.ok(checkPosts([{ ...PUBLISHED, post_type: 'rant' }]).some(p => p.includes('post_type "rant"')));
+  assert.ok(checkPosts([{ ...PUBLISHED, link_placement: 'bio' }]).some(p => p.includes('link_placement "bio"')));
+  assert.ok(checkPosts([{ ...PUBLISHED, opener: ' ' }]).some(p => p.includes('opener')));
+  assert.deepEqual(checkPosts([{ ...PUBLISHED, opener: 'cold-number' }]), []);
 });

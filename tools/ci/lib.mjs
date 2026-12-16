@@ -14,7 +14,8 @@ import YAML from 'yaml';
  *   level: Level, applies_to: string[], check?: string, rubric?: string, card_template?: string,
  *   params?: Record<string, any>, formats?: string[], sources: string[], condition: string, action: string,
  *   owner: string, review_by: string, version: number, fixtures?: {pass: string, fail: string}}} Rule */
-/** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[]}} Post */
+/** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[],
+ *   post_type?: string, link_placement?: string, opener?: string | null, published_at?: string, post_url?: string}} Post */
 
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
 export const TIERS = ['auto', 'listed', 'ask'];
@@ -227,6 +228,27 @@ export function validateWaivers(waivers, posts) {
     if (w) seen.add(w.slug);
     if (!w || typeof w.reason !== 'string' || !w.reason.trim()) problems.push(`${tag}: no reason`);
     if (!w || typeof w.review_by !== 'string' || !isRealDate(w.review_by)) problems.push(`${tag}: review_by must be a date like 2027-03-31`);
+  }
+  return problems;
+}
+
+/**
+ * Results-tracking fields of each post record. Allowed values come from config/series.json (postTypes, linkPlacements).
+ * A published post needs published_at, post_url and link_placement; post_type is a label and stays optional.
+ * loadPosts does not keep which file a slug came from, so problems are tagged by slug only.
+ * @param {Post[]} posts @param {{postTypes?: string[], linkPlacements?: string[]}} series @returns {string[]} problems
+ */
+export function validatePosts(posts, series) {
+  const problems = [];
+  for (const p of posts) {
+    const tag = `posts (${p.slug})`;
+    if (p.post_type !== undefined && !(series.postTypes || []).includes(p.post_type)) problems.push(`${tag}: post_type "${p.post_type}" is not in config/series.json postTypes`);
+    if (p.link_placement !== undefined && !(series.linkPlacements || []).includes(p.link_placement)) problems.push(`${tag}: link_placement "${p.link_placement}" is not in config/series.json linkPlacements`);
+    if (p.opener !== undefined && p.opener !== null && (typeof p.opener !== 'string' || !p.opener.trim())) problems.push(`${tag}: opener must be a non-empty string or null`);
+    if (p.status !== 'published') continue;
+    if (typeof p.published_at !== 'string' || !isRealDate(p.published_at)) problems.push(`${tag}: a published post needs published_at as a real date like 2026-08-29`);
+    if (typeof p.post_url !== 'string' || !p.post_url.startsWith('https://www.linkedin.com/')) problems.push(`${tag}: a published post needs post_url starting with https://www.linkedin.com/`);
+    if (p.link_placement === undefined) problems.push(`${tag}: a published post needs link_placement`);
   }
   return problems;
 }
