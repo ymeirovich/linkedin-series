@@ -10,9 +10,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
+import { SUBCOMMANDS } from '../../readiness/readiness.mjs';
 
 const REPO = join(fileURLToPath(import.meta.url), '..', '..', '..', '..');
 const CLI = join(REPO, 'tools/readiness/readiness.mjs');
+const SKILL = join(REPO, '.claude/skills/readiness-interview/SKILL.md');
 const TODAY = '2026-12-17';
 
 /** An empty pack in a temp root: the shipped core slots and limits only, no private folder. */
@@ -137,4 +139,20 @@ test('(c) a refused value is asked again next round; an answer that later fails 
   unlinkSync(join(root, 'data.txt'));
   const again = frontier(root).find(q => q.id === 'sources');
   assert.ok(again && again.problem, 'the failing slot is in the frontier with its problem');
+});
+
+// ── (d) the skill file ──
+test('(d) the skill file: frontmatter parses, is operator-invoked only, names real commands, uses no subagent', () => {
+  const text = readFileSync(SKILL, 'utf8');
+  const m = text.match(/^---\n([\s\S]*?)\n---\n/);
+  assert.ok(m, 'frontmatter present');
+  const fm = YAML.parse(m[1]);
+  assert.equal(fm.name, 'readiness-interview');
+  assert.ok(typeof fm.description === 'string' && fm.description.length > 20);
+  assert.equal(fm['disable-model-invocation'], true);
+  assert.ok(fm['argument-hint']);
+  const named = [...text.matchAll(/readiness\.mjs"?\s+([a-z][a-z-]*)/g)].map(x => x[1]);
+  assert.ok(named.length >= 3, 'it names CLI commands');
+  for (const c of named) assert.ok(SUBCOMMANDS.includes(c), `${c} is a readiness command`);
+  assert.doesNotMatch(text, /agent/i, 'the skill names no subagent or Agent tool');
 });
