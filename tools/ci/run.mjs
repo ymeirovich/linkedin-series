@@ -78,12 +78,12 @@ async function main() {
   const allPosts = loadPosts(ROOT);
   const waivers = loadWaivers(ROOT);
   const today = new Date().toISOString().slice(0, 10);
+  const readiness = readinessProblems(ROOT);
   const problems = [
     ...validateVocabulary(vocab),
     ...validateRules(rules, ROOT, CHECKS, vocab),
     ...validateWaivers(waivers, allPosts),
     ...slotProblems(ROOT),
-    ...readinessProblems(ROOT),
     ...validatePosts(allPosts, series),
     ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
   ];
@@ -92,11 +92,15 @@ async function main() {
   const tiers = { auto: 0, listed: 0, ask: 0 };
   for (const r of rules) tiers[r.tier]++;
 
+  if (readiness.length) {
+    console.log(`FAIL readiness: ${readiness.filter(l => !l.startsWith('  ')).length}`);
+    for (const p of readiness.slice(0, 15)) console.log(`  ${p}`);
+  }
   if (problems.length) {
     console.log(`FAIL rules without a working home: ${problems.length}`);
     for (const p of problems.slice(0, 15)) console.log(`  ${p}`);
-    process.exit(1);
   }
+  if (readiness.length || problems.length) process.exit(1);
   lines.push(`rules ${rules.length}: auto ${tiers.auto} · listed for veto ${tiers.listed} · ask (cards) ${tiers.ask} — every rule has a home`);
 
   const fx = await checkFixtures(rules, ROOT, CHECKS, series, vocab);

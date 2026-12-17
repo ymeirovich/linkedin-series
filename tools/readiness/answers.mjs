@@ -1,7 +1,7 @@
 // @ts-check
-// Purpose: the readiness commands that write or compare: init, answer, waive (pack.answers.yaml), regen (config files from answers), coverage.
+// Purpose: the readiness commands that write or compare: init, answer, waive, unwaive (pack.answers.yaml), regen (config files from answers), coverage.
 //          Imports node built-ins and yaml only; readiness.mjs passes the evaluator's helpers in (deps), so this file never imports readiness.mjs.
-// Usage: called by tools/readiness/readiness.mjs <init|answer|waive|regen|coverage> ... (see README §Readiness).
+// Usage: called by tools/readiness/readiness.mjs <init|answer|waive|unwaive|regen|coverage> ... (see README §Readiness).
 // Output: lines for the CLI to print and an exit code (0 done, 1 refused or differences found, 2 error by throwing). Never prints a value read from a private file.
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -147,6 +147,33 @@ function waive(a, d) {
   return { code: 0, out: [`WAIVE ${id} until ${reviewBy}`, statusLine(a, d, id)] };
 }
 
+/**
+ * Remove a slot's waiver by cutting its lines out of the file text; every other byte stays as written. Re-parsed and compared before it is returned.
+ * @param {Args} a @param {Deps} d @returns {Result}
+ */
+function unwaive(a, d) {
+  const id = a.positional[0];
+  const { ctx } = slotOf(a, d, id);
+  const waivers = d.isObject(ctx.doc.waivers) ? ctx.doc.waivers : {};
+  if (!Object.hasOwn(waivers, id)) return { code: 1, out: [`UNWAIVE REFUSED ${id}: has no waiver`] };
+  const text = readFileSync(ctx.file, 'utf8');
+  const doc = parseChecked(text, ctx.file);
+  const pair = /** @type {YAML.YAMLMap} */ (doc.contents).items.find(p => /** @type {any} */ (p.key).value === 'waivers');
+  const map = pair ? pair.value : null;
+  if (!YAML.isMap(map) || map.flow) throw new Error(`${ctx.file}: waivers must be a block mapping`);
+  const entry = map.items.find(p => /** @type {any} */ (p.key).value === id);
+  if (!entry) throw new Error(`${ctx.file}: could not find the waiver for ${id}`);
+  const from = text.lastIndexOf('\n', rangeOf(entry.key)[0]) + 1;
+  const end = text.indexOf('\n', contentEnd(text, entry.value));
+  const out = text.slice(0, from) + (end === -1 ? '' : text.slice(end + 1));
+  const want = YAML.parse(text);
+  delete want.waivers[id];
+  const got = YAML.parse(out);
+  if (!sameJson({ ...got, waivers: got.waivers ?? {} }, { ...want, waivers: want.waivers ?? {} })) throw new Error(`${ctx.file}: could not remove the waiver safely; the file was left as it was`);
+  writeText(ctx.file, out);
+  return { code: 0, out: [`UNWAIVE ${id} removed`, statusLine(a, d, id)] };
+}
+
 // ───────────────────────── regen ─────────────────────────
 /** @param {any} obj @param {string} path @returns {{found: boolean, value: any}} */
 function getPath(obj, path) {
@@ -284,6 +311,7 @@ export function runCommand(sub, a, d) {
   if (sub === 'init') return init(a, d);
   if (sub === 'answer') return answer(a, d);
   if (sub === 'waive') return waive(a, d);
+  if (sub === 'unwaive') return unwaive(a, d);
   if (sub === 'regen') return regen(a, d);
   if (sub === 'coverage') return coverage(a, d);
   throw new Error(`unknown command ${sub}`);

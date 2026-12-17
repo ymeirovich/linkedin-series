@@ -494,7 +494,7 @@ export function renderQuestions(sub, r, slots, json) {
 }
 
 // ───────────────────────── CLI ─────────────────────────
-const SUBCOMMANDS = ['next', 'frontier', 'init', 'answer', 'waive', 'regen', 'coverage'];
+export const SUBCOMMANDS = ['next', 'frontier', 'init', 'answer', 'waive', 'unwaive', 'regen', 'coverage'];
 const BOOL_OPTS = ['json', 'check', 'write', 'strict'];
 const VALUE_OPTS = ['today', 'root', 'pack', 'modules', 'value', 'words', 'said-on', 'source', 'reason', 'review-by'];
 
@@ -521,7 +521,7 @@ async function mainSub(sub, argv) {
   const root = p.opts.root ? resolve(p.opts.root) : REPO_ROOT;
   const today = p.opts.today ?? new Date().toISOString().slice(0, 10);
   if (!isRealDate(today)) throw new Error(`--today must be a date like 2026-12-17, got "${today}"`);
-  const wantsSlot = sub === 'answer' || sub === 'waive';
+  const wantsSlot = sub === 'answer' || sub === 'waive' || sub === 'unwaive';
   if (p.positional.length > (wantsSlot ? 1 : sub === 'init' ? 0 : 1)) throw new Error(`unexpected argument ${p.positional[wantsSlot ? 1 : 0]}`);
   if (wantsSlot && p.positional.length !== 1) throw new Error(`${sub} needs a slot id`);
   /** @type {{code: number, out: string[]}} */ let res;
