@@ -1,0 +1,11 @@
+{
+  "note": "Pack settings for the readiness gate. private_roots: folders whose files the gate checks only where the folder exists (the operator's machine), notes as not checked where it does not (GitHub), and never prints. config_files: the config files `coverage` reads for keys no slot writes; a * is allowed in the file name only.",
+  "private_roots": ["private/"],
+  "config_files": [
+    "config/series.json",
+    "config/artifact-kinds.json",
+    "config/metrics.json",
+    "config/analytics-exports.json",
+    "config/formats/*.json"
+  ]
+}

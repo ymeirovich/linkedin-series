@@ -1,6 +1,6 @@
 # Core readiness slots: every process answers these. Each slot is one setup question, as data.
 # Add a slot here, or a module in config/readiness/modules/<name>.yaml, with existing validators: config only, no code change.
-# Validators: text, one_of, object, list, min_items, sources_exist, each_has_home, covers_outputs, within_limits (tools/readiness/readiness.mjs).
+# Validators: text, one_of, object, list, refs_resolve, min_items, sources_exist, each_has_home, covers_outputs, within_limits (tools/readiness/readiness.mjs).
 schema_version: 1
 note: Core slots for the readiness gate. writes is null until SER-R2 wires each slot to the file it fills.
 slots:
@@ -43,6 +43,7 @@ slots:
     level: must
     validate:
       - list: {}
+      - refs_resolve: {}
       - min_items: {n: 1}
     reject_hint: List at least one thing that must never appear, such as a customer name or a price.
     writes: null

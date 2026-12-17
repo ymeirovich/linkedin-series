@@ -3,10 +3,12 @@
 //          (present, valid, sufficient, consistent) and renders a report. Imports node built-ins and yaml only: the engine will move out.
 // Usage: node tools/readiness/readiness.mjs [answers.yaml] [--report <path>] [--today YYYY-MM-DD] [--root <dir>]
 //        exit 0 PASS, 1 FAIL, 2 error (no answers file, YAML that does not parse, invalid slot file, unknown module). An error is never a pass.
+//        node tools/readiness/readiness.mjs next|frontier [answers.yaml] [--json]   the next question, or every question askable now
 // Output: one line `READINESS PASS|FAIL must x/y should x/y waived n blockers n`, then the report unless --report is given.
+//        Material under a private root (config/readiness/pack.json) is checked where the folder exists, noted where it does not, and never printed.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import YAML from 'yaml';
 
@@ -19,14 +21,16 @@ const HOME_KINDS = ['check', 'judged', 'human'];
 /** @typedef {{slot: string, level: string, kind: string, problem: string, ask: string}} Problem */
 
 /** @param {string} s true for a real calendar date written YYYY-MM-DD */
-function isRealDate(s) {
+export function isRealDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
 /** @param {any} v */
-const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** True when abs is dir or lies under it. @param {string} abs @param {string} dir */
+const isInside = (abs, dir) => { const rel = relative(dir, abs); return rel === '' || (rel.split(sep)[0] !== '..' && !isAbsolute(rel)); };
 /** Non-empty: a text with characters, a list or object with members, any number or boolean. @param {any} v */
 function nonEmpty(v) {
   if (v === null || v === undefined) return false;
@@ -43,7 +47,7 @@ const show = v => (typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v)
 // ───────────────────────── validators: one table, each with its kind ─────────────────────────
 /**
  * run(value, params, ctx) returns {problem?: string, notes?: string[]}; no problem = pass.
- * ctx: {root, limits, other(slotId) -> {ok: boolean, value: any}} (other = another slot's base state, for consistent validators).
+ * ctx: {root, limits, privateRoots (absolute dirs, may be empty), other(slotId) -> {ok: boolean, value: any}} (other = another slot's base state, for consistent validators).
  * @type {Record<string, {kind: 'valid'|'sufficient'|'consistent', run: (value: any, params: any, ctx: any) => {problem?: string, notes?: string[]}}>}
  */
 export const VALIDATORS = {
@@ -97,6 +101,8 @@ export const VALIDATORS = {
           const abs = resolve(ctx.root, String(s.path));
           const rel = relative(resolve(ctx.root), abs);
           if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) { problems.push(`${tag}: ${s.path} is outside the pack root`); continue; }
+          const priv = (ctx.privateRoots || []).find((/** @type {string} */ r) => isInside(abs, r));
+          if (priv && !existsSync(priv)) { notes.push(`private, not checked here: ${s.path}`); continue; }
           if (!existsSync(abs)) { problems.push(`${tag}: ${s.path} does not exist`); continue; }
           const real = relative(rootReal, realpathSync(abs));
           if (real.startsWith('..') || isAbsolute(real)) { problems.push(`${tag}: ${s.path} resolves outside the pack root`); continue; }
@@ -105,6 +111,33 @@ export const VALIDATORS = {
             if (got !== String(s.sha256).toLowerCase()) problems.push(`${tag}: ${s.path} sha256 does not match the file`);
           }
         } else notes.push(`source ${i + 1}: url ${s.url} not fetched, unverified`);
+      }
+      return { problem: problems.length ? problems.join('; ') : undefined, notes };
+    },
+  },
+  refs_resolve: {
+    kind: 'valid',
+    run: (v, _p, ctx) => {
+      if (!Array.isArray(v)) return { problem: 'needs a list' };
+      const problems = [];
+      const notes = [];
+      for (const [i, item] of v.entries()) {
+        if (!isObject(item) || !Object.hasOwn(item, 'private_ref')) continue;
+        const tag = `item ${i + 1}`;
+        if (typeof item.private_ref !== 'string' || !nonEmpty(item.private_ref) || typeof item.key !== 'string' || !nonEmpty(item.key)) { problems.push(`${tag}: a private reference is {private_ref: <path>, key: <top-level key>}`); continue; }
+        const abs = resolve(ctx.root, item.private_ref);
+        const priv = (ctx.privateRoots || []).find((/** @type {string} */ r) => isInside(abs, r));
+        if (!priv) { problems.push(`${tag}: ${item.private_ref} is not a private path`); continue; }
+        if (!existsSync(priv)) { notes.push(`private, not checked here: ${item.private_ref}`); continue; }
+        if (!existsSync(abs)) { problems.push(`${tag}: ${item.private_ref} does not exist`); continue; }
+        let privReal;
+        try { privReal = realpathSync(priv); } catch { privReal = priv; }
+        if (!isInside(realpathSync(abs), privReal)) { problems.push(`${tag}: ${item.private_ref} is not a private path`); continue; }
+        let list;
+        // The parse error text can quote file content, so it is never shown.
+        try { const doc = JSON.parse(readFileSync(abs, 'utf8')); list = isObject(doc) && Object.hasOwn(doc, item.key) ? doc[item.key] : undefined; } catch { problems.push(`${tag}: ${item.private_ref} is not valid JSON`); continue; }
+        if (!Array.isArray(list) || !list.length) { problems.push(`${tag}: ${item.private_ref} has no non-empty list at key ${item.key}`); continue; }
+        notes.push(`${item.private_ref} key ${item.key}: ${list.length} item${list.length === 1 ? '' : 's'}`);
       }
       return { problem: problems.length ? problems.join('; ') : undefined, notes };
     },
@@ -177,8 +210,8 @@ export function loadSlots(root, modules) {
   return slots;
 }
 
-/** @param {Slot[]} slots @returns {string[]} problems */
-export function validateSlots(slots) {
+/** @param {Slot[]} slots @param {{privateRoots?: string[]}} [opts] privateRoots as written in pack.json (relative to the pack root) @returns {string[]} problems */
+export function validateSlots(slots, opts = {}) {
   const problems = [];
   const ids = new Set();
   for (const [i, s] of slots.entries()) {
@@ -202,7 +235,15 @@ export function validateSlots(slots) {
       }
     }
     if (Object.hasOwn(s, 'depends_on') && (!Array.isArray(s.depends_on) || s.depends_on.some((/** @type {any} */ d) => typeof d !== 'string'))) problems.push(`${tag}: depends_on must be a list of slot ids`);
-    if (Object.hasOwn(s, 'writes') && s.writes !== null && !(isObject(s.writes) && nonEmpty(s.writes.file) && nonEmpty(s.writes.key))) problems.push(`${tag}: writes must be {file, key} or null`);
+    if (Object.hasOwn(s, 'writes') && s.writes !== null) {
+      if (!(isObject(s.writes) && typeof s.writes.file === 'string' && nonEmpty(s.writes.file) && typeof s.writes.key === 'string' && nonEmpty(s.writes.key))) problems.push(`${tag}: writes must be {file, key} or null`);
+      else {
+        const abs = resolve('/pack-root', s.writes.file);
+        if (isAbsolute(s.writes.file) || !isInside(abs, '/pack-root') || abs === '/pack-root') problems.push(`${tag}: writes.file must be a path inside the pack root`);
+        else if ((opts.privateRoots || []).some(r => isInside(abs, resolve('/pack-root', r)))) problems.push(`${tag}: writes.file is under a private root: a private folder is never written`);
+        if (s.writes.key.split('.').some((/** @type {string} */ k) => k === '' || k === '__proto__' || k === 'constructor' || k === 'prototype')) problems.push(`${tag}: writes.key must be a dotted key path such as substack.url`);
+      }
+    }
   }
   const byId = new Map(slots.filter(s => isObject(s) && typeof s.id === 'string').map(s => [s.id, s]));
   for (const s of byId.values()) for (const d of Array.isArray(s.depends_on) ? s.depends_on : []) if (!byId.has(d)) problems.push(`slot ${s.id}: depends_on names no slot: ${d}`);
@@ -224,9 +265,10 @@ export function validateSlots(slots) {
 // ───────────────────────── evaluator ─────────────────────────
 /**
  * @param {any} answersDoc parsed pack.answers.yaml
- * @param {Slot[]} slots @param {{root: string, today: string, limits: any}} opts
+ * @param {Slot[]} slots @param {{root: string, today: string, limits: any, privateRoots?: string[]}} opts
+ * Returns the verdict and report fields, plus slots: [{id, level, status: ok|waived|missing|failing|waiting, problem}] in slot order.
  */
-export function evaluate(answersDoc, slots, { root, today, limits }) {
+export function evaluate(answersDoc, slots, { root, today, limits, privateRoots = [] }) {
   const doc = isObject(answersDoc) ? answersDoc : {};
   const answers = isObject(doc.answers) ? doc.answers : {};
   const waivers = isObject(doc.waivers) ? doc.waivers : {};
@@ -234,6 +276,7 @@ export function evaluate(answersDoc, slots, { root, today, limits }) {
   /** @type {Problem[]} */ const found = [];
   /** @type {string[]} */ const notes = [];
   /** @type {Record<string, boolean>} */ const okById = {};
+  /** @type {Record<string, {status: string, problem: string|null}>} */ const st = {};
   let waived = 0;
   const counts = { must: { ok: 0, total: 0 }, should: { ok: 0, total: 0 } };
 
@@ -249,7 +292,7 @@ export function evaluate(answersDoc, slots, { root, today, limits }) {
     let ok = !!s && hasValue(id);
     if (s && ok) for (const v of split(s).base) {
       const name = Object.keys(v)[0];
-      if (VALIDATORS[name].run(answers[id].value, v[name], { root, limits, other }).problem) { ok = false; break; }
+      if (VALIDATORS[name].run(answers[id].value, v[name], { root, limits, privateRoots, other }).problem) { ok = false; break; }
     }
     baseMemo.set(id, ok);
     return ok;
@@ -259,6 +302,8 @@ export function evaluate(answersDoc, slots, { root, today, limits }) {
 
   /** @param {Slot|null} s @param {string} id @param {string} kind @param {string} problem */
   const add = (s, id, kind, problem) => found.push({ slot: id, level: s ? s.level : 'must', kind, problem, ask: s ? s.reject_hint : 'Remove it, or add the slot it names.' });
+  /** A problem that leaves the slot failing, or waiting when a consistent check waits for another slot. @param {Slot} s @param {string} kind @param {string} problem */
+  const fail = (s, kind, problem) => { add(s, s.id, kind, problem); st[s.id] = { status: problem.startsWith('waits for ') ? 'waiting' : 'failing', problem }; };
 
   for (const id of [...Object.keys(answers), ...Object.keys(waivers)]) {
     if (!byId.has(id) && !found.some(p => p.slot === id && p.problem.startsWith('no slot'))) add(null, id, 'present', 'no slot with this id: an answer or waiver names an unknown slot');
@@ -270,27 +315,32 @@ export function evaluate(answersDoc, slots, { root, today, limits }) {
     const answered = a !== null && hasValue(s.id);
     const hasWaiver = Object.hasOwn(waivers, s.id);
     if (a !== null && !answered) add(s, s.id, 'present', 'answer has no value');
-    if (answered && hasWaiver) { add(s, s.id, 'present', 'has an answer and a waiver: keep one'); continue; }
+    if (answered && hasWaiver) { fail(s, 'present', 'has an answer and a waiver: keep one'); continue; }
     if (hasWaiver) {
       const w = waivers[s.id];
-      if (!isObject(w) || !nonEmpty(w.reason)) { add(s, s.id, 'present', 'waiver has no reason'); continue; }
-      if (typeof w.review_by !== 'string' || !isRealDate(w.review_by)) { add(s, s.id, 'present', 'waiver review_by must be a date like 2027-03-31'); continue; }
-      if (w.review_by < today) { add(s, s.id, 'present', `waiver expired on ${w.review_by}: it no longer applies`); continue; }
+      if (!isObject(w) || !nonEmpty(w.reason)) { fail(s, 'present', 'waiver has no reason'); continue; }
+      if (typeof w.review_by !== 'string' || !isRealDate(w.review_by)) { fail(s, 'present', 'waiver review_by must be a date like 2027-03-31'); continue; }
+      if (w.review_by < today) { fail(s, 'present', `waiver expired on ${w.review_by}: it no longer applies`); continue; }
       waived++;
+      st[s.id] = { status: 'waived', problem: null };
       continue;
     }
-    if (!answered) { if (a === null) add(s, s.id, 'present', 'not answered'); continue; }
-    if (!isRealDate(a.said_on)) { add(s, s.id, 'present', 'answer has no said_on date (YYYY-MM-DD)'); continue; }
+    if (!answered) {
+      if (a === null) { add(s, s.id, 'present', 'not answered'); st[s.id] = { status: 'missing', problem: null }; }
+      else st[s.id] = { status: 'failing', problem: 'answer has no value' };
+      continue;
+    }
+    if (!isRealDate(a.said_on)) { fail(s, 'present', 'answer has no said_on date (YYYY-MM-DD)'); continue; }
     // validators in order; the first failure is the problem (one question at a time)
     let failed = false;
     for (const v of s.validate) {
       const name = Object.keys(v)[0];
       const val = VALIDATORS[name];
-      const r = val.run(a.value, v[name], { root, limits, other });
+      const r = val.run(a.value, v[name], { root, limits, privateRoots, other });
       for (const n of r.notes || []) notes.push(`${s.id}: ${n}`);
-      if (r.problem) { add(s, s.id, val.kind, r.problem); failed = true; break; }
+      if (r.problem) { fail(s, val.kind, r.problem); failed = true; break; }
     }
-    if (!failed) { okById[s.id] = true; counts[s.level].ok++; }
+    if (!failed) { okById[s.id] = true; counts[s.level].ok++; st[s.id] = { status: 'ok', problem: null }; }
   }
 
   const rank = (/** @type {Problem} */ p) => (p.level === 'should' ? 1 : 0);
@@ -298,7 +348,25 @@ export function evaluate(answersDoc, slots, { root, today, limits }) {
   found.sort((x, y) => rank(x) - rank(y) || (order.get(x.slot) ?? 1e9) - (order.get(y.slot) ?? 1e9));
   const blockers = found.filter(p => p.level !== 'should');
   const warnings = found.filter(p => p.level === 'should');
-  return { verdict: blockers.length ? 'FAIL' : 'PASS', must: counts.must, should: counts.should, waived, blockers, warnings, notes };
+  const perSlot = slots.map(s => ({ id: s.id, level: s.level, status: (st[s.id] || { status: 'missing' }).status, problem: (st[s.id] || { problem: null }).problem }));
+  return { verdict: blockers.length ? 'FAIL' : 'PASS', must: counts.must, should: counts.should, waived, blockers, warnings, notes, slots: perSlot };
+}
+
+/**
+ * Run a slot's own non-consistent validators on a value (what `answer` checks before it writes).
+ * @param {Slot} slot @param {any} value @param {{root: string, limits: any, privateRoots?: string[]}} ctx
+ * @returns {{problem: string|null, notes: string[]}}
+ */
+export function checkValue(slot, value, ctx) {
+  /** @type {string[]} */ const notes = [];
+  for (const v of slot.validate) {
+    const name = Object.keys(v)[0];
+    if (VALIDATORS[name].kind === 'consistent') continue;
+    const r = VALIDATORS[name].run(value, v[name], { privateRoots: [], ...ctx, other: () => ({ ok: false, value: undefined }) });
+    notes.push(...(r.notes || []));
+    if (r.problem) return { problem: r.problem, notes };
+  }
+  return { problem: null, notes };
 }
 
 /** @param {ReturnType<typeof evaluate>} r @param {string} pack */
@@ -323,6 +391,123 @@ export function renderReport(r, pack) {
 /** @param {ReturnType<typeof evaluate>} r */
 const summaryLine = r => `READINESS ${r.verdict} must ${r.must.ok}/${r.must.total} should ${r.should.ok}/${r.should.total} waived ${r.waived} blockers ${r.blockers.length}`;
 
+// ───────────────────────── pack config and context ─────────────────────────
+/**
+ * config/readiness/pack.json: private roots and the config files the coverage list reads. Absent file = none of either.
+ * @param {string} root @returns {{private_roots: string[], config_files: string[]}}
+ */
+export function loadPack(root) {
+  const file = join(root, 'config/readiness/pack.json');
+  if (!existsSync(file)) return { private_roots: [], config_files: [] };
+  let p;
+  try { p = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`config/readiness/pack.json: ${/** @type {Error} */ (e).message}`); }
+  if (!isObject(p)) throw new Error('config/readiness/pack.json: needs an object');
+  /** @param {string} name @param {boolean} glob */
+  const list = (name, glob) => {
+    const v = p[name] === undefined ? [] : p[name];
+    if (!Array.isArray(v) || v.some((/** @type {any} */ x) => typeof x !== 'string' || !x.trim() || isAbsolute(x) || x.split(/[\\/]/).includes('..'))) throw new Error(`config/readiness/pack.json: ${name} must be a list of relative paths inside the pack root`);
+    if (v.some((/** @type {string} */ x) => (glob ? x.slice(0, x.lastIndexOf('/') + 1) : x).includes('*'))) throw new Error(`config/readiness/pack.json: ${name}: a * is allowed in the file name only`);
+    return v;
+  };
+  return { private_roots: list('private_roots', false), config_files: list('config_files', true) };
+}
+
+/** Read order of the pack: answers file (if any), slots, limits, pack config. Throws on anything unusable. */
+export function loadContext(/** @type {string} */ root, /** @type {string|null} */ answersPath, /** @type {{required: boolean}} */ { required }) {
+  const file = answersPath ? resolve(answersPath) : join(root, 'pack.answers.yaml');
+  const present = existsSync(file);
+  /** @type {any} */ let doc = {};
+  if (present) {
+    try { doc = YAML.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file}: YAML does not parse (${/** @type {Error} */ (e).message.split('\n')[0]})`); }
+    if (!isObject(doc)) throw new Error(`${file}: needs a mapping with pack, modules, answers and waivers`);
+  } else if (required) throw new Error('no pack.answers.yaml: the interview writes it (SER-R2/R3)');
+  const modules = doc.modules === undefined || doc.modules === null ? [] : doc.modules;
+  if (!Array.isArray(modules)) throw new Error(`${file}: modules must be a list`);
+  const slots = loadSlots(root, modules);
+  const pack = loadPack(root);
+  const bad = validateSlots(slots, { privateRoots: pack.private_roots });
+  if (bad.length) throw new Error(`invalid slot file:\n  ${bad.slice(0, 10).join('\n  ')}`);
+  let limits;
+  try { limits = JSON.parse(readFileSync(join(root, 'config/readiness/limits.json'), 'utf8')); } catch (e) { throw new Error(`config/readiness/limits.json: ${/** @type {Error} */ (e).message}`); }
+  if (!Number.isInteger(limits.max_calls_per_run) || limits.max_calls_per_run < 1) throw new Error('config/readiness/limits.json: max_calls_per_run must be a positive whole number');
+  return { file, present, doc, slots, limits, pack, privateRoots: pack.private_roots.map(r => resolve(root, r)) };
+}
+
+/** @param {ReturnType<typeof loadContext>} ctx @param {string} root @param {string} today */
+export const evaluateContext = (ctx, root, today) => evaluate(ctx.doc, ctx.slots, { root, today, limits: ctx.limits, privateRoots: ctx.privateRoots });
+
+/**
+ * Every slot `next` could offer now: must before should, each in slot-file order; status missing or failing; every depends_on slot ok or waived.
+ * @param {ReturnType<typeof evaluate>} r @param {Slot[]} slots
+ */
+export function frontierOf(r, slots) {
+  const st = new Map(r.slots.map(x => [x.id, x]));
+  const done = (/** @type {string} */ id) => ['ok', 'waived'].includes(/** @type {any} */ (st.get(id)).status);
+  return [...slots.filter(s => s.level === 'must'), ...slots.filter(s => s.level === 'should')]
+    .filter(s => ['missing', 'failing'].includes(/** @type {any} */ (st.get(s.id)).status) && s.depends_on.every(done))
+    .map(s => ({ id: s.id, level: s.level, ask: s.ask, reject_hint: s.reject_hint, problem: /** @type {any} */ (st.get(s.id)).status === 'failing' ? /** @type {any} */ (st.get(s.id)).problem : null }));
+}
+
+/**
+ * next / frontier. A listed question = exit 1; nothing to ask = exit 0 when PASS, 1 when FAIL (a blocker no question can fix, such as an answer naming an unknown slot).
+ * @param {'next'|'frontier'} sub @param {ReturnType<typeof evaluate>} r @param {Slot[]} slots @param {boolean} json
+ * @returns {{code: number, out: string[]}}
+ */
+export function renderQuestions(sub, r, slots, json) {
+  const list = frontierOf(r, slots);
+  const shown = sub === 'next' ? list.slice(0, 1) : list;
+  const none = r.verdict === 'PASS' ? `${sub === 'next' ? 'NEXT' : 'FRONTIER'} none: PASS` : `${sub === 'next' ? 'NEXT' : 'FRONTIER'} none: FAIL, no question can clear it (blockers: ${[...new Set(r.blockers.map(b => b.slot))].join(', ')})`;
+  const code = shown.length || r.verdict !== 'PASS' ? 1 : 0;
+  if (json) return { code, out: [JSON.stringify(sub === 'next' ? { next: shown[0] ?? null, verdict: r.verdict } : shown, null, 2)] };
+  if (!shown.length) return { code, out: [none] };
+  /** @type {string[]} */ const out = [];
+  for (const q of shown) {
+    out.push(sub === 'next' ? `NEXT ${q.id} (${q.level})` : `FRONTIER ${q.id} (${q.level})`, q.ask);
+    if (q.problem) out.push(`PROBLEM ${q.problem}`, `HINT ${q.reject_hint}`);
+  }
+  return { code, out };
+}
+
+// ───────────────────────── CLI ─────────────────────────
+const SUBCOMMANDS = ['next', 'frontier'];
+const BOOL_OPTS = ['json'];
+const VALUE_OPTS = ['today', 'root'];
+
+/** @param {string[]} argv */
+function parseSub(argv) {
+  /** @type {{positional: string[], opts: Record<string, string>, flags: Set<string>}} */
+  const out = { positional: [], opts: {}, flags: new Set() };
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i];
+    if (!t.startsWith('--')) { out.positional.push(t); continue; }
+    const name = t.slice(2);
+    if (BOOL_OPTS.includes(name)) out.flags.add(name);
+    else if (VALUE_OPTS.includes(name)) {
+      if (i + 1 >= argv.length) throw new Error(`--${name} needs a value`);
+      out.opts[name] = argv[++i];
+    } else throw new Error(`unknown option ${t}`);
+  }
+  return out;
+}
+
+/** @param {string} sub @param {string[]} argv */
+async function mainSub(sub, argv) {
+  const p = parseSub(argv);
+  const root = p.opts.root ? resolve(p.opts.root) : REPO_ROOT;
+  const today = p.opts.today ?? new Date().toISOString().slice(0, 10);
+  if (!isRealDate(today)) throw new Error(`--today must be a date like 2026-12-17, got "${today}"`);
+  const wantsSlot = sub === 'answer' || sub === 'waive';
+  if (p.positional.length > (wantsSlot ? 1 : sub === 'init' ? 0 : 1)) throw new Error(`unexpected argument ${p.positional[wantsSlot ? 1 : 0]}`);
+  if (wantsSlot && p.positional.length !== 1) throw new Error(`${sub} needs a slot id`);
+  /** @type {{code: number, out: string[]}} */ let res;
+  if (sub === 'next' || sub === 'frontier') {
+    const ctx = loadContext(root, p.positional[0] ?? null, { required: false });
+    res = renderQuestions(sub, evaluateContext(ctx, root, today), ctx.slots, p.flags.has('json'));
+  } else throw new Error(`unknown command ${sub}`);
+  for (const line of res.out) console.log(line);
+  process.exit(res.code);
+}
+
 function main() {
   const argv = process.argv.slice(2);
   /** @type {{answers: string|null, report: string|null, today: string, root: string}} */
@@ -337,21 +522,9 @@ function main() {
   }
   if (args.report === '') throw new Error('--report needs a path');
   if (!isRealDate(args.today)) throw new Error(`--today must be a date like 2026-12-17, got "${args.today}"`);
-  const file = args.answers ? resolve(args.answers) : join(args.root, 'pack.answers.yaml');
-  if (!existsSync(file)) throw new Error('no pack.answers.yaml: the interview writes it (SER-R2/R3)');
-  let doc;
-  try { doc = YAML.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file}: YAML does not parse (${/** @type {Error} */ (e).message.split('\n')[0]})`); }
-  if (!isObject(doc)) throw new Error(`${file}: needs a mapping with pack, modules, answers and waivers`);
-  const modules = doc.modules === undefined || doc.modules === null ? [] : doc.modules;
-  if (!Array.isArray(modules)) throw new Error(`${file}: modules must be a list`);
-  const slots = loadSlots(args.root, modules);
-  const bad = validateSlots(slots);
-  if (bad.length) throw new Error(`invalid slot file:\n  ${bad.slice(0, 10).join('\n  ')}`);
-  let limits;
-  try { limits = JSON.parse(readFileSync(join(args.root, 'config/readiness/limits.json'), 'utf8')); } catch (e) { throw new Error(`config/readiness/limits.json: ${/** @type {Error} */ (e).message}`); }
-  if (!Number.isInteger(limits.max_calls_per_run) || limits.max_calls_per_run < 1) throw new Error('config/readiness/limits.json: max_calls_per_run must be a positive whole number');
-  const result = evaluate(doc, slots, { root: args.root, today: args.today, limits });
-  const report = renderReport(result, typeof doc.pack === 'string' && doc.pack ? doc.pack : '(unnamed pack)');
+  const ctx = loadContext(args.root, args.answers, { required: true });
+  const result = evaluateContext(ctx, args.root, args.today);
+  const report = renderReport(result, typeof ctx.doc.pack === 'string' && ctx.doc.pack ? ctx.doc.pack : '(unnamed pack)');
   console.log(summaryLine(result));
   if (args.report) {
     mkdirSync(dirname(resolve(args.report)), { recursive: true });
@@ -361,8 +534,8 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { main(); } catch (e) {
-    console.error(`READINESS ERROR ${/** @type {Error} */ (e).message}`);
-    process.exit(2);
-  }
+  const fail = (/** @type {unknown} */ e) => { console.error(`READINESS ERROR ${/** @type {Error} */ (e).message}`); process.exit(2); };
+  const first = process.argv[2];
+  if (SUBCOMMANDS.includes(first)) mainSub(first, process.argv.slice(3)).catch(fail);
+  else { try { main(); } catch (e) { fail(e); } }
 }
