@@ -71,6 +71,13 @@ CI requires PASS, a clean `regen --check` and a clean `coverage --strict`; a cha
 questions in rounds and ends on PASS; the operator invokes it, never a batch run. Answers are recorded only through the CLI, with the operator's words.
 Module settings no question asks are listed in `config/readiness/pack.json` under `not_asked`, each with a reason.
 
+## Engine boundary
+`config/engine-boundary.json` names every tool file as `engine` (reads no series concept), `shared_check` (a check any pack could reuse through config) or `pack` (encodes LinkedIn, Substack or this series' content rules).
+Engine files import only node built-ins, `yaml` and engine files; shared checks may also import shared checks. `tools/ci/test/engine-boundary.test.mjs` enforces it.
+New code goes in `pack` unless it reads no series concept. Moving a file into the engine is a deliberate act with a card.
+The LinkedIn assumptions the engine already holds are `known_couplings`, matched by file, term and count: a new one fails the test, and so does a removal not written into the list.
+The list shrinks in the engine-assumptions run after batch 1.
+
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
 its check in the same commit. A ruling without a check is not finished.
