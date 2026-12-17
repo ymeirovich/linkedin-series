@@ -1,0 +1,62 @@
+/* Personal brand tokens — Option B (high-contrast dark)
+ * Scope: LinkedIn/Substack series only. NOT SysAid. Deliberately no overlap
+ * with the SysAid palette so personal work never reads as company work.
+ * Prefix `yz-` to guarantee no collision with `--sa-*` tokens.
+ */
+
+:root {
+  /* Surfaces */
+  --yz-ink:      #101114;  /* primary ground — animation background */
+  --yz-panel:    #1A1C21;  /* raised card / inset panel */
+  --yz-rule:     #2A2D33;  /* hairlines, dividers, inactive strokes */
+  --yz-paper:    #F5F3EF;  /* Substack body ground (light contexts only) */
+
+  /* Type */
+  --yz-fg:       #F5F3EF;  /* primary text on ink */
+  --yz-muted:    #8A8F98;  /* secondary text, labels, captions */
+  --yz-fg-dark:  #101114;  /* primary text on paper */
+
+  /* Accents — a two-state semantic pair, not decoration.
+   * Signal = derived / correct / on-beat.
+   * Break  = re-fit / manual / drifted.
+   * The whole series argues correct-vs-re-fit, so the palette says it too.
+   * Deliberately not orange (reads as Claude) and not yellow-green (reads as SysAid).
+   */
+  --yz-signal:     #38E8FF;  /* cyan — instrumentation, telemetry, measured */
+  --yz-signal-dim: #1B7F90;  /* trails, held states, de-emphasised repeats */
+  --yz-break:      #FF3D8B;  /* magenta — the snap, the re-fit, the defect */
+  --yz-break-dim:  #8C1F4B;
+
+  /* Typography */
+  --yz-font-display: "Geist", "Instrument Sans", system-ui, sans-serif;
+  --yz-font-mono:    "Geist Mono", "JetBrains Mono", ui-monospace, monospace;
+  --yz-font-body:    "Newsreader", "Source Serif 4", Georgia, serif;
+
+  --yz-w-light:  300;
+  --yz-w-reg:    400;
+  --yz-w-med:    500;
+  --yz-w-semi:   600;
+
+  /* Motion */
+  --yz-ease:     cubic-bezier(0.2, 0.65, 0.3, 1);
+  --yz-ease-in:  cubic-bezier(0.5, 0, 0.75, 0);
+  --yz-dur-fast: 160ms;
+  --yz-dur-base: 240ms;
+  --yz-dur-slow: 420ms;
+
+  /* Layout */
+  --yz-canvas-w: 1920px;
+  --yz-canvas-h: 1080px;
+  --yz-gutter:   96px;
+  --yz-radius:   4px;       /* near-square. no soft cards. */
+}
+
+/* RULES — enforced by review, not by CSS
+ * 1. Signal is an accent, never a fill. Max ~8% of frame area.
+ * 2. No gradients. No shadows. Flat planes and hairlines only.
+ * 3. Mono is reserved for filenames, code, timecodes, and data labels.
+ *    It is doing positioning work; diluting it costs the whole effect.
+ * 4. Radius stays at 4px everywhere. Rounded corners read as marketing.
+ * 5. Fonts must be present as local woff2. Geist/Geist Mono/Newsreader.
+ *    A missing face falls back to system-ui SILENTLY — check before render.
+ */

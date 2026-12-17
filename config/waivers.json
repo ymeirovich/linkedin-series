@@ -5,6 +5,11 @@
       "slug": "wk-01",
       "reason": "published before the type-size, closing-card, render-record and judged-rubric rules existed",
       "review_by": "2027-03-31"
+    },
+    {
+      "slug": "wk-02",
+      "reason": "published 2026-09-13, before the type-size, closing-card, render-record, link-placeholder, article-length, caption and judged-rubric rules existed",
+      "review_by": "2027-03-31"
     }
   ]
 }

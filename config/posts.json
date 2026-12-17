@@ -13,6 +13,18 @@
       "opener": null,
       "published_at": "2026-08-29",
       "post_url": "https://www.linkedin.com/posts/ymeirovich_im-a-lazy-course-designer-and-have-been-share-7499513057023512576-D8VP/"
+    },
+    {
+      "slug": "wk-02",
+      "title": "The mistake I stopped making: fixing it downstream",
+      "status": "published",
+      "dir": "published/wk-02",
+      "animation": "animation/wk-02",
+      "evidence": ["private/evidence/LinkedIn_Evidence_Pack.md", "private/evidence/Evidence_Pack_2026-12.md"],
+      "link_placement": "post-end",
+      "opener": null,
+      "published_at": "2026-09-13",
+      "post_url": "https://www.linkedin.com/posts/ymeirovich_building-a-course-is-like-focusing-a-waterfall-share-7504946496803586048-OLSK/"
     }
   ]
 }

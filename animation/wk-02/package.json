@@ -1,0 +1,12 @@
+{
+  "name": "wk-02-hyperframes",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Week 2 HyperFrames composition — 'Fix the root, not the leaf'. Local build only.",
+  "scripts": {
+    "timing:provisional": "node scripts/build-timing.mjs --mode=provisional",
+    "retime": "node scripts/build-timing.mjs --mode=derived",
+    "preflight": "node ../shared/preflight.mjs --dir .",
+    "preflight:final": "node ../shared/preflight.mjs --dir . --final"
+  }
+}

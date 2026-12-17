@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Week 2 — Fix the root, not the leaf</title>
+    <link rel="stylesheet" href="shared/personal_tokens_v1_0.css">
+    <link rel="stylesheet" href="shared/base.css">
+    <style>
+      .hf-watermark {
+        position: absolute;
+        top: 32px;
+        right: 32px;
+        z-index: 2000;
+        padding: 8px 14px;
+        background: var(--yz-panel);
+        border: 1px solid var(--yz-signal);
+        color: var(--yz-signal);
+        font-family: var(--yz-font-mono);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        border-radius: var(--yz-radius);
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div data-hf-id="hf-w2vp" class="hf-viewport" data-composition-id="wk02" data-width="1920" data-height="1080" id="viewport">
+      <div data-hf-id="hf-w2cv" class="hf-canvas" id="canvas">
+        <div data-hf-id="hf-w2s1" class="hf-scene" id="scene1"></div>
+        <div data-hf-id="hf-w2s2" class="hf-scene" id="scene2" style="opacity: 0"></div>
+        <div data-hf-id="hf-w2s3" class="hf-scene" id="scene3" style="opacity: 0"></div>
+        <div data-hf-id="hf-w2s4" class="hf-scene" id="scene4" style="opacity: 0"></div>
+        <div data-hf-id="hf-w2s5" class="hf-scene" id="scene5" style="opacity: 0"></div>
+      </div>
+    </div>
+
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/CustomEase.min.js"></script>
+    <script src="shared/base.js"></script>
+    <script src="shared/timing.js"></script>
+    <script src="scenes/scene1.js"></script>
+    <script src="scenes/scene2.js"></script>
+    <script src="scenes/scene3.js"></script>
+    <script src="scenes/scene4.js"></script>
+    <script src="scenes/scene5.js"></script>
+    <script>
+      HF.registerTokenEases();
+      HF.checkLocalFonts();
+
+      var canvas = document.getElementById('canvas');
+      HF.fitCanvasToViewport(canvas);
+
+      // data-duration is derived from HF_BEATS, never hand-set, so a
+      // future `npm run retime` (which rewrites only shared/timing.js)
+      // never leaves this attribute stale.
+      document.getElementById('viewport').setAttribute('data-duration', String(HF_BEATS.totalDuration));
+
+      // PROVISIONAL watermark — visible only while HF_BEATS.meta.provisional
+      // is true, so a provisional build can never be mistaken for a final
+      // one. Dropped automatically once `npm run retime` resolves every
+      // beat and flips this flag off; nothing in this file needs editing.
+      if (HF_BEATS.meta && HF_BEATS.meta.provisional) {
+        var watermark = document.createElement('div');
+        watermark.className = 'hf-watermark';
+        watermark.textContent = 'PROVISIONAL — estimated timing, not SRT-derived';
+        canvas.appendChild(watermark);
+      }
+
+      var order = ['scene1', 'scene2', 'scene3', 'scene4', 'scene5'];
+      var els = {};
+      order.forEach(function (id) {
+        els[id] = document.getElementById(id);
+      });
+
+      var master = gsap.timeline({ paused: true });
+
+      order.forEach(function (id) {
+        var def = HF_BEATS.scenes[id];
+        var built = HF.scenes[id](els[id], def.beats);
+        master.add(built.timeline, def.start);
+      });
+
+      // Cut visibility exactly when the next scene starts, holding each
+      // scene's settled state through any silent gap in the narration.
+      for (var i = 0; i < order.length - 1; i++) {
+        var nextStart = HF_BEATS.scenes[order[i + 1]].start;
+        master.set(els[order[i]], { opacity: 0 }, nextStart);
+        master.set(els[order[i + 1]], { opacity: 1 }, nextStart);
+      }
+
+      window.__timelines['wk02'] = master;
+
+      HF.buildTransport(document.body, master, HF_BEATS.totalDuration);
+      master.play(0);
+    </script>
+  </body>
+</html>

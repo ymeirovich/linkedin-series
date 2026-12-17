@@ -1,0 +1,81 @@
+/* Structural scaffolding only — every visual value comes from personal_tokens_v1_0.css */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--yz-ink);
+}
+
+.hf-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.hf-canvas {
+  position: relative;
+  width: var(--yz-canvas-w);
+  height: var(--yz-canvas-h);
+  background: var(--yz-ink);
+  overflow: hidden;
+  transform-origin: center center;
+  flex: 0 0 auto;
+}
+
+.hf-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.hf-controls {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: rgba(16, 17, 20, 0.92);
+  border-top: 1px solid var(--yz-rule);
+  font-family: var(--yz-font-mono);
+  font-size: 12px;
+  color: var(--yz-muted);
+  z-index: 1000;
+}
+
+.hf-controls button {
+  background: var(--yz-panel);
+  color: var(--yz-fg);
+  border: 1px solid var(--yz-rule);
+  border-radius: var(--yz-radius);
+  font-family: var(--yz-font-mono);
+  font-size: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.hf-controls button:hover {
+  border-color: var(--yz-signal);
+}
+
+.hf-controls input[type='range'] {
+  flex: 1 1 auto;
+}
+
+.hf-controls .hf-time {
+  min-width: 92px;
+  text-align: right;
+}
