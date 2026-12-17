@@ -402,3 +402,18 @@ rules:
     check: linkedin-only-post
     params: { maxChars: 3000 }
     sources: [ruling 2026-12-09 (pain-value map ships LinkedIn-only; platform limit only), private/drafts/pain-value-map/linkedin-post.md]
+
+  - id: R27
+    theme: No invisible characters in post, article or narration text
+    condition: "post copy, article or narration text contains a zero-width or other format character, a soft hyphen, a tag character, or a no-break space"
+    action: "report HIGH; blocks a post marked ready or scheduled; the only automatic fix is removing them: npm run fix:invisible -- <file>"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
+    fixtures: {pass: tools/ci/fixtures/R27/pass, fail: tools/ci/fixtures/R27/fail}
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article, narration]
+    check: invisible-chars
+    sources: [Jakeschincariol/linkedin-agent-skill@add2c23, SER-A8 (2026-12-16; only removing invisible characters may fix text automatically)]

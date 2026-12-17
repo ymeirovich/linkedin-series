@@ -10,7 +10,8 @@
     "leak": "node tools/ci/leak-check.mjs",
     "fixtures": "node tools/ci/build-fixtures.mjs",
     "ready": "node tools/readiness/readiness.mjs",
-    "narrate": "node tools/narration/narrate.mjs"
+    "narrate": "node tools/narration/narrate.mjs",
+    "fix:invisible": "node tools/ci/checks/invisible-chars.mjs --fix"
   },
   "dependencies": {
     "yaml": "2.9.1"

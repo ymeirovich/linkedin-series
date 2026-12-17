@@ -228,6 +228,10 @@ export const SPECS = {
       'fixture.json': { format: 'linkedin-only', expect: 'First comment' },
     },
   },
+  R27: {
+    pass: { 'linkedin-teaser.md': teaser('A short post with 3 plain lines and no hidden characters.') },
+    fail: { 'linkedin-teaser.md': teaser('A short post with a zero\u200Bwidth space hidden in it.'), 'fixture.json': { expect: 'invisible character U+200B' } },
+  },
 };
 
 /** @param {string} dir @returns {string[]} file paths below dir, relative, with forward slashes, sorted */

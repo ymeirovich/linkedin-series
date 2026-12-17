@@ -11,6 +11,7 @@
       "tools/readiness/readiness.mjs"
     ],
     "shared_check": [
+      "tools/ci/checks/invisible-chars.mjs",
       "tools/ci/checks/no-cdn.mjs",
       "tools/ci/checks/no-version-numbers.mjs",
       "tools/ci/checks/redaction.mjs"
