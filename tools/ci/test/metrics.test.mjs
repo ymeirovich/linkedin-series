@@ -251,3 +251,26 @@ test('import (f) a changed layout needs config only: a renamed Comments label st
   assert.deepEqual(listFiles(join(REPO, 'tools')).map(f => `${f}:${readFileSync(f).length}`), toolsBefore);
 });
 
+test('import --write writes one record with only the known keys, and a summary with the no-comparison header', () => {
+  const root = makeRoot();
+  const r = runImport(root, xlsx(exportRows()), ['--write']);
+  assert.equal(r.code, 0);
+  const rec = JSON.parse(readFileSync(join(root, 'private/metrics/wk-01.json'), 'utf8'));
+  assert.deepEqual(Object.keys(rec), ['slug', 'measured_on', 'source', 'counts', 'values', 'unsettled', 'cross_checks']);
+  assert.deepEqual(Object.keys(rec.source), ['file', 'sha256', 'range']);
+  assert.equal(rec.source.range, '2026-08-29');
+  assert.equal(rec.values.engagement_rate, 0.0023); // 3 / 1285
+  assert.deepEqual(rec.unsettled, [{ metric: 'reach_multiple', reason: 'missing_reference', inputs: ['impressions', 'followers'] }]);
+  assert.deepEqual(validateMetricsRecord(rec, defs), []);
+  const md = readFileSync(join(root, 'private/metrics/summary.md'), 'utf8');
+  assert.ok(md.startsWith('No comparison until 8 posts are out (card 2)'));
+  assert.equal(md.trim().split('\n').length, 5); // header, blank, table head, rule, one row
+  assert.match(md, /\| wk-01 \| 2026-08-29 \| article \| teach \| post-end \|/);
+});
+
+test('import (g) summaryRows shows the resolved format, article, for a post without format', () => {
+  const posts = [{ slug: 'wk-01', published_at: '2026-08-29', post_type: 'teach', link_placement: 'post-end' }];
+  const [row] = summaryRows([metricsRecord({ slug: 'wk-01', counts: COUNTS, source: SOURCE, measuredOn: '2026-12-16' }, defs)], posts, defs);
+  assert.equal(row.format, 'article');
+  assert.equal(summaryRows([metricsRecord({ slug: 'wk-01', counts: COUNTS, source: SOURCE, measuredOn: '2026-12-16' }, defs)], [{ ...posts[0], format: 'linkedin-only' }], defs)[0].format, 'linkedin-only');
+});

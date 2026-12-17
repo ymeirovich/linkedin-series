@@ -4,6 +4,7 @@
 // Output: none (library).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { formatOf } from '../ci/lib.mjs';
 
 /** @typedef {{num: string[], den: string[], description?: string}} MetricDef */
 /** @typedef {{counts: string[], summaryMetrics?: string[], metrics: Record<string, MetricDef>}} MetricDefs */
@@ -96,14 +97,15 @@ const SUMMARY_LEAD = ['slug', 'published_at', 'format', 'post_type', 'link_place
 
 /**
  * One row per record joined to its post by slug. Empty string for a null or absent value. No ranking, no conclusion.
- * @param {MetricsRecord[]} records @param {any[]} posts @param {MetricDefs} defs @returns {Record<string, string|number>[]}
+ * The format column is the resolved format: a post without `format` shows the vocabulary's default.
+ * @param {MetricsRecord[]} records @param {any[]} posts @param {MetricDefs} defs @param {import('../ci/lib.mjs').Vocabulary} [vocab] @returns {Record<string, string|number>[]}
  */
-export function summaryRows(records, posts, defs) {
+export function summaryRows(records, posts, defs, vocab) {
   const columns = [...SUMMARY_LEAD, ...(defs.summaryMetrics || [])];
   const cell = (/** @type {any} */ v) => (v === null || v === undefined ? '' : v);
   return records.map(r => {
     const p = posts.find(x => x.slug === r.slug) || {};
-    const src = { ...p, ...r.counts, ...r.values, slug: r.slug };
+    const src = { ...p, ...r.counts, ...r.values, slug: r.slug, ...(p.slug ? { format: formatOf(p, vocab) } : {}) };
     return Object.fromEntries(columns.map(k => [k, cell(/** @type {any} */ (src)[k])]));
   });
 }
