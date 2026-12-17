@@ -61,6 +61,10 @@ A process starts from answers, not code. Setup questions are slots (`config/read
 `pack.answers.yaml` must meet four thresholds, all decided by script: present, valid, sufficient, consistent. Run
 `npm run ready -- <answers.yaml>`: exit 0 PASS, 1 FAIL, 2 error (an error is never a pass); the report lists each problem and what to
 ask instead. A new slot or module is config only, using the existing validators. LinkedIn's own answers come in SER-R2.
+`next` and `frontier` give the next question, or every question askable now (`depends_on`, must before should); `init`, `answer` and
+`waive` write `pack.answers.yaml` only after the script accepts the value; `regen --check|--write` regenerates a config key from a slot's
+`writes`; `coverage` lists config keys no slot writes. Folders in `config/readiness/pack.json` `private_roots` are checked only where
+they exist, noted as not checked on GitHub, and never printed.
 
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
