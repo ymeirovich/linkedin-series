@@ -56,6 +56,12 @@ export, one file per post, downloaded in one sitting per four posts into `privat
 `node tools/metrics/import-analytics.mjs <file> --write` reads it. Demographics are never read. Export layouts live in
 `config/analytics-exports.json`.
 
+## Readiness
+A process starts from answers, not code. Setup questions are slots (`config/readiness/core.yaml`, plus `modules/<name>.yaml`); a
+`pack.answers.yaml` must meet four thresholds, all decided by script: present, valid, sufficient, consistent. Run
+`npm run ready -- <answers.yaml>`: exit 0 PASS, 1 FAIL, 2 error (an error is never a pass); the report lists each problem and what to
+ask instead. A new slot or module is config only, using the existing validators. LinkedIn's own answers come in SER-R2.
+
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
 its check in the same commit. A ruling without a check is not finished.
