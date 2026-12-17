@@ -51,8 +51,10 @@ A post record also carries `post_type` (`proof`, `opinion`, `teach`, `story`; a 
 `first-comment`, `none`), `opener` (opening-pattern id or null), `published_at` and `post_url`; the allowed values live in
 `config/series.json`. A published post must have `published_at`, `post_url` and `link_placement`, or `npm run ci` fails.
 Metrics are defined in `config/metrics.json`: adding a metric is one entry, no code change (`tools/metrics/metrics.mjs`).
-A missing count gives `null` with a reason (`missing_reference`, `invalid_input`), never a guess. The LinkedIn analytics
-export is manual, one per four posts; SER-M1b reads it into `private/metrics/`.
+A missing count gives `null` with a reason (`missing_reference`, `invalid_input`), never a guess. The export is LinkedIn's single-post
+export, one file per post, downloaded in one sitting per four posts into `private/metrics/inbox/` (git-ignored);
+`node tools/metrics/import-analytics.mjs <file> --write` reads it. Demographics are never read. Export layouts live in
+`config/analytics-exports.json`.
 
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
