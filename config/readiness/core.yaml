@@ -1,0 +1,93 @@
+# Core readiness slots: every process answers these. Each slot is one setup question, as data.
+# Add a slot here, or a module in config/readiness/modules/<name>.yaml, with existing validators: config only, no code change.
+# Validators: text, one_of, object, list, min_items, sources_exist, each_has_home, covers_outputs, within_limits (tools/readiness/readiness.mjs).
+schema_version: 1
+note: Core slots for the readiness gate. writes is null until SER-R2 wires each slot to the file it fills.
+slots:
+  - id: purpose
+    ask: What is this process for, in a sentence or two?
+    level: must
+    validate:
+      - text: {min_words: 8}
+    reject_hint: Say what the process produces and why, in at least eight words.
+    writes: null
+    depends_on: []
+  - id: audience
+    ask: Who is the output for?
+    level: must
+    validate:
+      - text: {min_words: 3}
+    reject_hint: Name the reader or viewer in a few words, such as "IT admins at mid-size companies".
+    writes: null
+    depends_on: []
+  - id: unit.of_work
+    ask: What is one unit of work called, and which outputs does it produce?
+    level: must
+    validate:
+      - object: {fields: [name, outputs], lists: [outputs]}
+    reject_hint: Give the unit a name and list every output it produces, such as a post, a video or a lesson.
+    writes: null
+    depends_on: []
+  - id: sources
+    ask: Which sources does the process draw on?
+    level: must
+    validate:
+      - list: {item_fields: [kind]}
+      - min_items: {n: 1}
+      - sources_exist: {}
+    reject_hint: List at least one source with its kind and a path inside the project or a url.
+    writes: null
+    depends_on: []
+  - id: never_appear
+    ask: What must never appear in any output?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one thing that must never appear, such as a customer name or a price.
+    writes: null
+    depends_on: []
+  - id: human.gates
+    ask: Where must a person decide before the process goes on?
+    level: must
+    validate:
+      - list: {item_fields: [name, who]}
+      - min_items: {n: 1}
+    reject_hint: Name each gate and the person who decides at it.
+    writes: null
+    depends_on: []
+  - id: done.criteria
+    ask: What makes one unit of work done?
+    level: must
+    validate:
+      - list: {item_fields: [criterion, home]}
+      - min_items: {n: 1}
+      - each_has_home: {gates_slot: human.gates}
+    reject_hint: "How will you check it: a script check, a judged review or a named human gate?"
+    writes: null
+    depends_on: [human.gates]
+  - id: publish.destination
+    ask: Where does each output go, and who sends it there?
+    level: must
+    validate:
+      - covers_outputs: {outputs_slot: unit.of_work}
+    reject_hint: Give every output of the unit of work a destination and a person who publishes it.
+    writes: null
+    depends_on: [unit.of_work]
+  - id: success.measure
+    ask: How will you know the process worked?
+    level: should
+    validate:
+      - object: {fields: [measure, where]}
+    reject_hint: Name the measure and where you will read it.
+    writes: null
+    depends_on: []
+  - id: run.budget
+    ask: How many tokens and how many calls may one run use?
+    level: must
+    validate:
+      - object: {fields: [per_run_tokens, calls_per_run]}
+      - within_limits: {}
+    reject_hint: Give a positive whole number of tokens per run and a number of calls within the configured limit.
+    writes: null
+    depends_on: []

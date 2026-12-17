@@ -1,0 +1,4 @@
+{
+  "note": "Run limits the readiness gate checks a pack's run.budget against. Source: Project Instructions v3.5 (at most 40 calls per run). No token cap is configured.",
+  "max_calls_per_run": 40
+}
