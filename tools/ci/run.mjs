@@ -1,10 +1,11 @@
 // @ts-check
 // Purpose: series CI. First checks that every rule in rules.yaml has a working home, then runs each rule against each post.
 // Usage: node tools/ci/run.mjs [--post <slug>]
-//        exit 1 when a rule has no home, the vocabulary, waivers or post records are inconsistent, or a post whose status is enforced
+//        exit 1 when a rule has no home, pack.answers.yaml fails the readiness gate, regen --check or coverage --strict, the vocabulary, waivers or post records are inconsistent, or a post whose status is enforced
 //        (config/series.json enforcedStatuses) has a HIGH finding and no unexpired waiver (config/waivers.json).
 // Output: at most 20 summary lines; the full report goes to reports/ci-report.md.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkFixtures } from './fixtures.mjs';
@@ -20,6 +21,30 @@ const CHECKS = join(ROOT, 'tools/ci/checks');
 /** Problems in config/readiness/ slot files (an unreadable file is a problem too). @param {string} root @returns {string[]} */
 function slotProblems(root) {
   try { return validateSlots(loadSlots(root, [])); } catch (e) { return [`config/readiness: ${/** @type {Error} */ (e).message}`]; }
+}
+
+/**
+ * The readiness checks, run through the CLI as child processes (exit codes only, plus the CLI's own problem lines): the gate on
+ * pack.answers.yaml, regen --check and coverage --strict. A missing answers file is a problem too. Where private/ is absent the gate gives notes and still passes.
+ * @param {string} root @returns {string[]}
+ */
+function readinessProblems(root) {
+  if (!existsSync(join(root, 'pack.answers.yaml'))) return ['readiness: pack.answers.yaml not found (npm run ready -- init, answer, waive)'];
+  const cli = join(root, 'tools/readiness/readiness.mjs');
+  /** @type {[string, string[], RegExp][]} */
+  const runs = [
+    ['gate', ['pack.answers.yaml'], /^(READINESS |\| (?!Slot |---))/],
+    ['regen --check', ['regen', '--check'], /^(DIFF|REGEN)/],
+    ['coverage --strict', ['coverage', '--strict'], /^(UNCOVERED|COVERAGE)/],
+  ];
+  const problems = [];
+  for (const [name, args, keep] of runs) {
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+    if (r.status === 0) continue;
+    const lines = [...r.stdout.split('\n').filter(l => keep.test(l)), ...r.stderr.split('\n').filter(l => l.trim())];
+    problems.push(`readiness ${name}: exit ${r.status}${r.error ? ` (${r.error.message})` : ''}`, ...lines.slice(0, 8).map(l => `  ${l}`));
+  }
+  return problems;
 }
 
 /** Human touches logged for a post in hitl_log.tsv (column 4 is the count). @param {string} root @param {string} slug */
@@ -58,6 +83,7 @@ async function main() {
     ...validateRules(rules, ROOT, CHECKS, vocab),
     ...validateWaivers(waivers, allPosts),
     ...slotProblems(ROOT),
+    ...readinessProblems(ROOT),
     ...validatePosts(allPosts, series),
     ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
   ];

@@ -1,0 +1,107 @@
+# LinkedIn series module: the setup answers that write config/series.json and the description, default and required outputs of each format.
+# Metric, analytics-export and artifact-kind settings, and each format's `format` key, are not asked: see not_asked in config/readiness/pack.json.
+schema_version: 1
+note: Module slots for the LinkedIn series; each writes one key of today's config, so regen --check shows any drift.
+slots:
+  - id: series.author
+    ask: Who is the author named on every post?
+    level: must
+    validate:
+      - text: {min_words: 2}
+    reject_hint: Give the author's full name, first and last.
+    writes: {file: config/series.json, key: author}
+    depends_on: []
+  - id: series.substack
+    ask: Where is the Substack publication, and what placeholder stands for its link before a post goes out?
+    level: must
+    validate:
+      - object: {fields: [url, host, placeholder]}
+    reject_hint: Give the publication's url, its host name and the placeholder text used in drafts.
+    writes: {file: config/series.json, key: substack}
+    depends_on: []
+  - id: series.cadence
+    ask: How often does a post go out?
+    level: must
+    validate:
+      - text: {min_words: 1}
+    reject_hint: Say how often in a word, such as weekly.
+    writes: {file: config/series.json, key: cadence}
+    depends_on: []
+  - id: series.statuses
+    ask: Which statuses can a post have, in order?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one status, from the first to the last.
+    writes: {file: config/series.json, key: statuses}
+    depends_on: []
+  - id: series.enforced_statuses
+    ask: Which statuses must pass every enforced check?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one of the statuses a post cannot reach without passing the checks.
+    writes: {file: config/series.json, key: enforcedStatuses}
+    depends_on: []
+  - id: series.post_types
+    ask: Which types of post does the series use?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one post type.
+    writes: {file: config/series.json, key: postTypes}
+    depends_on: []
+  - id: series.link_placements
+    ask: Where can a post put its link?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one place where a post may put its link.
+    writes: {file: config/series.json, key: linkPlacements}
+    depends_on: []
+  - id: formats.article.description
+    ask: How would you describe the article format in a sentence?
+    level: must
+    validate:
+      - text: {min_words: 3}
+    reject_hint: Describe the format in at least three words.
+    writes: {file: config/formats/article.json, key: description}
+    depends_on: []
+  - id: formats.article.default
+    ask: Is the article format the default for a new post?
+    level: must
+    validate:
+      - one_of: {values: [true, false]}
+    reject_hint: Answer true or false.
+    writes: {file: config/formats/article.json, key: default}
+    depends_on: []
+  - id: formats.article.required
+    ask: Which artifacts must an article post have before it can be ready?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one artifact kind the post must have.
+    writes: {file: config/formats/article.json, key: requiredWhenEnforced}
+    depends_on: []
+  - id: formats.linkedin_only.description
+    ask: How would you describe the LinkedIn-only format in a sentence?
+    level: must
+    validate:
+      - text: {min_words: 3}
+    reject_hint: Describe the format in at least three words.
+    writes: {file: config/formats/linkedin-only.json, key: description}
+    depends_on: []
+  - id: formats.linkedin_only.required
+    ask: Which artifacts must a LinkedIn-only post have before it can be ready?
+    level: must
+    validate:
+      - list: {}
+      - min_items: {n: 1}
+    reject_hint: List at least one artifact kind the post must have.
+    writes: {file: config/formats/linkedin-only.json, key: requiredWhenEnforced}
+    depends_on: []

@@ -1,0 +1,169 @@
+# Readiness answers for linkedin-series. Written by: readiness.mjs answer / waive. Each answer needs said_on; a waiver needs a reason and review_by.
+
+pack: linkedin-series
+modules:
+  - linkedin-series
+answers:
+  unit.of_work:
+    value:
+      name: post
+      outputs:
+        - linkedin-post
+        - substack-article
+        - video
+    said_on: 2026-12-09
+    source: "series charter: a post is a LinkedIn post, a Substack article and a short video; operator rulings 2026-12-09"
+  sources:
+    value:
+      - kind: evidence-pack
+        path: private/evidence/Evidence_Pack_2026-12.md
+      - kind: evidence-pack
+        path: private/evidence/LinkedIn_Evidence_Pack.md
+    said_on: 2026-12-09
+    source: "series charter, hard constraint: no number that is not in an evidence pack"
+  never_appear:
+    value:
+      - customer names
+      - colleague names
+      - tenant hostnames
+      - internal identifiers
+      - private_ref: private/redaction.json
+        key: patterns
+    said_on: 2026-12-09
+    source: series charter, hard constraint; the list is private/redaction.json
+  human.gates:
+    value:
+      - name: batch-pick
+        who: Yitzchak
+      - name: post-review
+        who: Yitzchak
+      - name: schedule-plan
+        who: Yitzchak
+      - name: substack-publish
+        who: Yitzchak
+      - name: linkedin-schedule
+        who: Yitzchak
+      - name: analytics-export
+        who: Yitzchak
+    said_on: 2026-12-16
+    source: series charter, approval points; SER-A8 cards 3 = B and 7 = B
+  done.criteria:
+    value:
+      - criterion: "npm run ci passes for the post: enforced rules, fixtures and the leak check"
+        home:
+          kind: check
+          ref: npm run ci
+      - criterion: judged rubrics R19 to R22 recorded and calibrated in the post review
+        home:
+          kind: judged
+          ref: R19-R22
+      - criterion: article, post and rendered video approved together at the one review
+        home:
+          kind: human
+          ref: post-review
+    said_on: 2026-12-10
+    source: series charter, automation and approval points; ruling 2026-12-10 (judged-rubric calibration inside each post review)
+  publish.destination:
+    value:
+      linkedin-post:
+        to: LinkedIn's own scheduler
+        who: Yitzchak
+      substack-article:
+        to: ymeirovich.substack.com
+        who: Yitzchak
+      video:
+        to: attached to the LinkedIn post
+        who: Yitzchak
+    said_on: 2026-12-16
+    source: ruling 2026-12-09 (operator posts Substack); SER-A8 card 3 = B (operator presses Schedule)
+  run.budget:
+    value:
+      per_run_tokens: 1250000
+      calls_per_run: 40
+    said_on: 2026-12-17
+    source: "40 calls: Project Instructions v3.5; 1,250,000: the largest RUN BUDGET carded in this lane (SER-T0d1, SER-M1b, SER-R2a)"
+  series.author:
+    value: Yitzchak Meirovich
+    said_on: 2026-12-09
+    source: operator rulings 2026-12-09 (first-person series, Substack, weekly)
+  series.substack:
+    value:
+      url: https://ymeirovich.substack.com
+      host: ymeirovich.substack.com
+      placeholder: "[SUBSTACK LINK]"
+    said_on: 2026-12-09
+    source: operator rulings 2026-12-09 (first-person series, Substack, weekly)
+  series.cadence:
+    value: weekly
+    said_on: 2026-12-09
+    source: operator rulings 2026-12-09 (first-person series, Substack, weekly)
+  series.statuses:
+    value:
+      - idea
+      - draft
+      - ready
+      - scheduled
+      - published
+    said_on: 2026-12-17
+    source: retrofit from config/series.json at main a6c8943
+  series.enforced_statuses:
+    value:
+      - ready
+      - scheduled
+      - published
+    said_on: 2026-12-14
+    source: "SER-T0d1: published posts gated, with dated waivers"
+  series.post_types:
+    value:
+      - proof
+      - opinion
+      - teach
+      - story
+    said_on: 2026-12-16
+    source: SER-A8 cards 6 = B and 2 = C
+  series.link_placements:
+    value:
+      - post-end
+      - first-comment
+      - none
+    said_on: 2026-12-16
+    source: SER-A8 cards 6 = B and 2 = C
+  formats.article.description:
+    value: LinkedIn teaser + Substack article + animated video (the default format).
+    said_on: 2026-12-17
+    source: retrofit from config/formats/article.json at main a6c8943
+  formats.article.default:
+    value: true
+    said_on: 2026-12-17
+    source: retrofit from config/formats/article.json at main a6c8943
+  formats.article.required:
+    value:
+      - teaser
+      - article
+      - narration
+      - composition
+      - render
+    said_on: 2026-12-17
+    source: retrofit from config/formats/article.json at main a6c8943
+  formats.linkedin_only.description:
+    value: LinkedIn post + animated video, no Substack article.
+    said_on: 2026-12-17
+    source: retrofit from config/formats/linkedin-only.json at main a6c8943
+  formats.linkedin_only.required:
+    value:
+      - teaser
+      - narration
+      - composition
+      - render
+    said_on: 2026-12-09
+    source: "ruling 2026-12-09: the pain-value map ships LinkedIn-only"
+waivers:
+  purpose:
+    reason: "SER-A8 card 1 = B (2026-12-16): drafted from wk-01 to wk-05 in SER-V0 for the operator's correction"
+    review_by: 2027-01-31
+  audience:
+    reason: "SER-A8 card 1 = B (2026-12-16): drafted from wk-01 to wk-05 in SER-V0 for the operator's correction"
+    review_by: 2027-01-31
+  success.measure:
+    reason: "SER-A8 card 1 = B (2026-12-16): drafted from wk-01 to wk-05 in SER-V0 for the operator's correction"
+    review_by: 2027-01-31

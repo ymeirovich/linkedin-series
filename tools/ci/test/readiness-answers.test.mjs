@@ -4,7 +4,7 @@
 // Output: node:test results. Every test runs in a temp root with synthetic files; nothing reads the repo's private/ folder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -618,4 +618,127 @@ test('(f) readiness.mjs loads answers.mjs with a static import; no file in tools
     assert.doesNotMatch(text, /\bimport\s*\(/, `${f} has an import(`);
   }
   assert.doesNotMatch(readFileSync(join(REPO, 'tools/readiness/answers.mjs'), 'utf8'), /readiness\.mjs'/);
+});
+
+// ── LinkedIn's shipped answers, in a temp root with copies of config/ and pack.answers.yaml and no private/ folder ──
+/** @param {(root: string) => void} [edit] runs on the copy before it is used */
+function shippedRoot(edit) {
+  const root = mkdtempSync(join(tmpdir(), 'readiness-shipped-'));
+  cpSync(join(REPO, 'config'), join(root, 'config'), { recursive: true });
+  cpSync(join(REPO, 'pack.answers.yaml'), join(root, 'pack.answers.yaml'));
+  assert.equal(existsSync(join(root, 'private')), false);
+  if (edit) edit(root);
+  return root;
+}
+const PRIVATE_PATHS = ['private/evidence/Evidence_Pack_2026-12.md', 'private/evidence/LinkedIn_Evidence_Pack.md', 'private/redaction.json'];
+
+test('(a) the shipped answers PASS with 3 waivers, a "not checked here" note for each private path and none for public ones', () => {
+  const root = shippedRoot();
+  const r = cli(root, []);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.out, /^READINESS PASS must 19\/21 should 0\/1 waived 3 blockers 0$/m);
+  const notes = r.out.split('\n').filter(l => l.startsWith('- '));
+  assert.equal(notes.length, 3);
+  for (const p of PRIVATE_PATHS) assert.equal(notes.filter(n => n.includes(`private, not checked here: ${p}`)).length, 1, p);
+  assert.equal(notes.filter(n => !n.includes('not checked here')).length, 0);
+  assert.deepEqual(Object.keys(YAML.parse(readAnswers(root)).waivers), ['purpose', 'audience', 'success.measure']);
+  for (const [, e] of Object.entries(YAML.parse(readAnswers(root)).answers)) assert.ok(typeof /** @type {any} */ (e).source === 'string' && /** @type {any} */ (e).source.length > 0);
+});
+
+test('(b) regen --check on the shipped answers and config finds no difference; a changed answer is a DIFF', () => {
+  const root = shippedRoot();
+  const same = cli(root, ['regen', '--check']);
+  assert.equal(same.code, 0);
+  assert.equal(same.out.trim(), 'REGEN check: 0 differences, same 12, skipped 0 (waived 0, missing 0, failing 0)');
+  assert.equal(cli(root, ['answer', 'series.cadence', '--value', 'monthly', '--said-on', TODAY]).code, 0);
+  const diff = cli(root, ['regen', '--check']);
+  assert.equal(diff.code, 1);
+  assert.match(diff.out, /^DIFF series\.cadence config\/series\.json cadence$/m);
+  // regen --write brings the config to the answer, and the check is clean again
+  assert.equal(cli(root, ['regen', '--write']).code, 0);
+  assert.equal(JSON.parse(readFileSync(join(root, 'config/series.json'), 'utf8')).cadence, 'monthly');
+  assert.equal(cli(root, ['regen', '--check']).code, 0);
+});
+
+test('(c) coverage --strict on the shipped answers exits 0 with the four NOT ASKED lines; a key both written and not asked exits 2', () => {
+  const root = shippedRoot();
+  const r = cli(root, ['coverage', '--strict']);
+  assert.equal(r.code, 0, r.all);
+  assert.deepEqual(r.out.trim().split('\n').filter(l => l.startsWith('NOT ASKED ')), [
+    "NOT ASKED config/metrics.json: results module settings (SER-M1a): metric definitions, not setup answers",
+    "NOT ASKED config/analytics-exports.json: results module settings (SER-M1b): how LinkedIn's export file is read",
+    'NOT ASKED config/artifact-kinds.json: checker settings (SER-T0d1): where each artifact file is found',
+    'NOT ASKED config/formats/*.json format: equals the file name',
+  ]);
+  assert.match(r.out, /^COVERAGE 0 of 64 config keys not written by any slot, in 6 files; 50 listed as not asked$/m);
+  assert.doesNotMatch(r.out, /UNCOVERED/);
+  const clash = shippedRoot(rt => {
+    const f = join(rt, 'config/readiness/pack.json');
+    const p = JSON.parse(readFileSync(f, 'utf8'));
+    p.not_asked.push({ file: 'config/series.json', key: 'cadence', reason: 'clash' });
+    writeFileSync(f, JSON.stringify(p));
+  });
+  const bad = cli(clash, ['coverage', '--strict']);
+  assert.equal(bad.code, 2);
+  assert.match(bad.err, /config\/series\.json cadence: written by slot series\.cadence and listed as not asked/);
+});
+
+test('(e) the linkedin-series slots take part only when the answers name the module', () => {
+  const root = shippedRoot();
+  const doc = YAML.parse(readAnswers(root));
+  assert.deepEqual(doc.modules, ['linkedin-series']);
+  assert.equal(loadSlots(root, []).length, 10);
+  assert.equal(loadSlots(root, ['linkedin-series']).length, 22);
+  doc.modules = [];
+  writeAnswers(root, doc);
+  const gate = cli(root, []);
+  assert.equal(gate.code, 1);
+  assert.match(gate.out, /^READINESS FAIL must 7\/9 should 0\/1 waived 3 blockers 12$/m);
+  assert.equal((gate.out.match(/no slot with this id/g) || []).length, 12);
+  assert.match(cli(root, ['regen', '--check']).out, /same 0/);
+  const cov = cli(root, ['coverage', '--strict']);
+  assert.equal(cov.code, 1);
+  assert.match(cov.out, /UNCOVERED config\/series\.json author/);
+  assert.equal(cli(root, ['init', '--pack', 'x']).code, 1, 'an existing file is never overwritten');
+});
+
+/** A copy of the repo without .git, node_modules and private/ (as on GitHub), with node_modules linked, to run tools/ci/run.mjs in. */
+function repoCopy() {
+  const root = mkdtempSync(join(tmpdir(), 'readiness-ci-'));
+  cpSync(REPO, root, { recursive: true, filter: src => !/\/(\.git|node_modules|private|reports)(\/|$)/.test(src.slice(REPO.length)) });
+  symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'));
+  assert.equal(existsSync(join(root, 'private')), false);
+  return root;
+}
+const runCi = (/** @type {string} */ root) => { const r = spawnSync(process.execPath, [join(root, 'tools/ci/run.mjs')], { encoding: 'utf8' }); return { code: r.status, all: r.stdout + r.stderr }; };
+
+test('(c) CI without private/: passes on the shipped answers; fails with the CLI lines on a changed answer, a failing gate, or no answers file', () => {
+  const root = repoCopy();
+  const ok = runCi(root);
+  assert.equal(ok.code, 0, ok.all);
+  assert.doesNotMatch(ok.all, /readiness/);
+  const before = readFileSync(join(root, 'reports/ci-report.md'), 'utf8');
+  const file = join(root, 'pack.answers.yaml');
+  const good = readFileSync(file, 'utf8');
+  // a changed answer: regen --check names the DIFF
+  assert.equal(cli(root, ['answer', 'series.cadence', '--value', 'monthly', '--said-on', TODAY]).code, 0);
+  const diff = runCi(root);
+  assert.equal(diff.code, 1);
+  assert.match(diff.all, /readiness regen --check: exit 1\n\s+DIFF series\.cadence config\/series\.json cadence/);
+  // a failing gate: the blocker's row is shown
+  const doc = YAML.parse(good);
+  delete doc.answers['run.budget'];
+  writeFileSync(file, YAML.stringify(doc));
+  const gate = runCi(root);
+  assert.equal(gate.code, 1);
+  assert.match(gate.all, /readiness gate: exit 1\n\s+READINESS FAIL[^\n]*\n\s+\| run\.budget \| must \| present \| not answered/);
+  // no answers file
+  unlinkSync(file);
+  const none = runCi(root);
+  assert.equal(none.code, 1);
+  assert.match(none.all, /readiness: pack\.answers\.yaml not found/);
+  // restored: the report is the one the passing run wrote
+  writeFileSync(file, good);
+  assert.equal(runCi(root).code, 0);
+  assert.equal(readFileSync(join(root, 'reports/ci-report.md'), 'utf8'), before);
 });
