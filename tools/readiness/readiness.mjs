@@ -4,6 +4,7 @@
 // Usage: node tools/readiness/readiness.mjs [answers.yaml] [--report <path>] [--today YYYY-MM-DD] [--root <dir>]
 //        exit 0 PASS, 1 FAIL, 2 error (no answers file, YAML that does not parse, invalid slot file, unknown module). An error is never a pass.
 //        node tools/readiness/readiness.mjs next|frontier [answers.yaml] [--json]   the next question, or every question askable now
+//        node tools/readiness/readiness.mjs init|answer|waive|regen|coverage ...    recording and config commands (tools/readiness/answers.mjs)
 // Output: one line `READINESS PASS|FAIL must x/y should x/y waived n blockers n`, then the report unless --report is given.
 //        Material under a private root (config/readiness/pack.json) is checked where the folder exists, noted where it does not, and never printed.
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -413,14 +414,14 @@ export function loadPack(root) {
 }
 
 /** Read order of the pack: answers file (if any), slots, limits, pack config. Throws on anything unusable. */
-export function loadContext(/** @type {string} */ root, /** @type {string|null} */ answersPath, /** @type {{required: boolean}} */ { required }) {
+export function loadContext(/** @type {string} */ root, /** @type {string|null} */ answersPath, /** @type {{required: boolean, doc?: any}} */ { required, doc: given }) {
   const file = answersPath ? resolve(answersPath) : join(root, 'pack.answers.yaml');
-  const present = existsSync(file);
-  /** @type {any} */ let doc = {};
+  const present = given === undefined && existsSync(file);
+  /** @type {any} */ let doc = given === undefined ? {} : given;
   if (present) {
     try { doc = YAML.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file}: YAML does not parse (${/** @type {Error} */ (e).message.split('\n')[0]})`); }
     if (!isObject(doc)) throw new Error(`${file}: needs a mapping with pack, modules, answers and waivers`);
-  } else if (required) throw new Error('no pack.answers.yaml: the interview writes it (SER-R2/R3)');
+  } else if (required && given === undefined) throw new Error('no pack.answers.yaml: the interview writes it (SER-R2/R3)');
   const modules = doc.modules === undefined || doc.modules === null ? [] : doc.modules;
   if (!Array.isArray(modules)) throw new Error(`${file}: modules must be a list`);
   const slots = loadSlots(root, modules);
@@ -469,9 +470,9 @@ export function renderQuestions(sub, r, slots, json) {
 }
 
 // ───────────────────────── CLI ─────────────────────────
-const SUBCOMMANDS = ['next', 'frontier'];
-const BOOL_OPTS = ['json'];
-const VALUE_OPTS = ['today', 'root'];
+const SUBCOMMANDS = ['next', 'frontier', 'init', 'answer', 'waive', 'regen', 'coverage'];
+const BOOL_OPTS = ['json', 'check', 'write', 'strict'];
+const VALUE_OPTS = ['today', 'root', 'pack', 'modules', 'value', 'words', 'said-on', 'source', 'reason', 'review-by'];
 
 /** @param {string[]} argv */
 function parseSub(argv) {
@@ -503,7 +504,11 @@ async function mainSub(sub, argv) {
   if (sub === 'next' || sub === 'frontier') {
     const ctx = loadContext(root, p.positional[0] ?? null, { required: false });
     res = renderQuestions(sub, evaluateContext(ctx, root, today), ctx.slots, p.flags.has('json'));
-  } else throw new Error(`unknown command ${sub}`);
+  } else {
+    // Computed specifier: answers.mjs is a sibling file that receives the evaluator's helpers as an argument, so neither file imports the other.
+    const A = await import(new URL('./answers.mjs', import.meta.url).href);
+    res = A.runCommand(sub, { root, today, positional: p.positional, opts: p.opts, flags: p.flags }, { loadContext, evaluateContext, checkValue, isRealDate, isObject });
+  }
   for (const line of res.out) console.log(line);
   process.exit(res.code);
 }

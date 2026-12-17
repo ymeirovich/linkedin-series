@@ -160,6 +160,120 @@ test('(b) frontier --json is a list of {id, level, ask, reject_hint, problem}', 
   assert.equal(JSON.parse(cli(root, ['next', '--json']).out).verdict, 'PASS');
 });
 
+// ── (c) init, answer, waive ──
+const HAND = `# keep this header
+pack: demo-pack   # trailing comment
+modules: []
+answers:
+  # first answer, written by hand
+  purpose:
+    value: Teach admins one new feature each week in a short post
+    said_on: 2026-12-10
+
+waivers: {}
+`;
+
+test('(c) init creates the file, then refuses to overwrite it', () => {
+  const root = tempRoot();
+  const first = cli(root, ['init', '--pack', 'demo-pack']);
+  assert.equal(first.code, 0);
+  const doc = YAML.parse(readAnswers(root));
+  assert.deepEqual([doc.pack, doc.modules, doc.answers, doc.waivers], ['demo-pack', [], {}, {}]);
+  const before = readAnswers(root);
+  const again = cli(root, ['init', '--pack', 'other']);
+  assert.equal(again.code, 1);
+  assert.equal(readAnswers(root), before);
+  assert.equal(cli(tempRoot(), ['init']).code, 2);
+  const bad = tempRoot();
+  assert.equal(cli(bad, ['init', '--pack', 'x', '--modules', 'nope']).code, 2);
+  assert.ok(!existsSync(join(bad, 'pack.answers.yaml')));
+  assert.deepEqual(readdirSync(bad).filter(n => n.startsWith('.readiness')), []);
+});
+
+test('(c) answer writes value, said_on, words and source and keeps the rest of the file byte for byte', () => {
+  const root = tempRoot();
+  writeAnswers(root, HAND);
+  const r = cli(root, ['answer', 'audience', '--value', 'IT admins at mid-size companies', '--words', 'said in the kickoff', '--source', 'chat 2026-12-17']);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /STATUS audience ok/);
+  const added = ['  audience:', '    value: IT admins at mid-size companies', '    said_on: 2026-12-17', '    words: said in the kickoff', '    source: chat 2026-12-17'].join('\n');
+  assert.equal(readAnswers(root), HAND.replace('\nwaivers: {}', `${added}\n\nwaivers: {}`));
+  const parsed = YAML.parse(readAnswers(root));
+  assert.deepEqual(parsed.answers.audience, { value: 'IT admins at mid-size companies', said_on: TODAY, words: 'said in the kickoff', source: 'chat 2026-12-17' });
+  assert.equal(cli(root, ['answer', 'run.budget', '--value', '{"per_run_tokens": 500000, "calls_per_run": 30}', '--said-on', '2026-12-01']).code, 0);
+  assert.equal(YAML.parse(readAnswers(root)).answers['run.budget'].said_on, '2026-12-01');
+});
+
+test('(c) answer replaces an earlier answer in place, and adds the answers section when the file has none', () => {
+  const root = tempRoot();
+  const twoGates = `pack: p\nanswers:\n  purpose:\n    value: Teach admins one new feature each week in a short post\n    said_on: 2026-12-10\n  # tail comment\n  never_appear:\n    value: [a, b]\n    said_on: 2026-12-10\nwaivers: {}\n`;
+  writeAnswers(root, twoGates);
+  assert.equal(cli(root, ['answer', 'purpose', '--value', 'Show admins one feature a week, with a clip, in a post']).code, 0);
+  const after = readAnswers(root);
+  assert.equal(after, twoGates.replace('Teach admins one new feature each week in a short post', 'Show admins one feature a week, with a clip, in a post').replace('said_on: 2026-12-10\n  # tail', 'said_on: 2026-12-17\n  # tail'));
+  writeAnswers(root, 'pack: p\n# nothing else\n');
+  assert.equal(cli(root, ['answer', 'audience', '--value', 'IT admins at mid-size companies']).code, 0);
+  assert.equal(readAnswers(root), 'pack: p\n# nothing else\nanswers:\n  audience:\n    value: IT admins at mid-size companies\n    said_on: 2026-12-17\n');
+  assert.equal(cli(root, ['waive', 'sources', '--reason', 'later', '--review-by', '2027-01-01']).code, 0);
+  assert.deepEqual(YAML.parse(readAnswers(root)).waivers, { sources: { reason: 'later', review_by: '2027-01-01' } });
+});
+
+test('(c) a failing value exits 1, prints the problem and hint, and leaves the file byte-identical', () => {
+  const root = tempRoot();
+  writeAnswers(root, HAND);
+  const r = cli(root, ['answer', 'audience', '--value', 'x']);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /ANSWER REFUSED audience: needs a text of at least 3 words\nHINT Name the reader or viewer/);
+  assert.equal(readAnswers(root), HAND);
+  assert.equal(cli(root, ['answer', 'audience', '--value', 'null']).code, 1);
+  assert.equal(cli(root, ['answer', 'sources', '--value', '[{kind: notes, path: missing.txt}]']).code, 1);
+  assert.equal(readAnswers(root), HAND);
+});
+
+test('(c) answer shows a consistent check waiting, then passing once the slot it waits for is ok', () => {
+  const root = tempRoot();
+  cli(root, ['init', '--pack', 'demo-pack']);
+  const home = '[{criterion: approved, home: {kind: human, ref: final review}}]';
+  const first = cli(root, ['answer', 'done.criteria', '--value', home]);
+  assert.equal(first.code, 0);
+  assert.match(first.out, /STATUS done.criteria waiting: waits for human.gates/);
+  assert.equal(cli(root, ['answer', 'human.gates', '--value', '[{name: final review, who: the editor}]']).code, 0);
+  assert.match(cli(root, ['next']).out, /^NEXT purpose/);
+  const again = cli(root, ['answer', 'done.criteria', '--value', home]);
+  assert.match(again.out, /STATUS done.criteria ok/);
+});
+
+test('(c) waive writes reason and review_by; it refuses a past date, an empty reason, an answered slot, an unknown slot', () => {
+  const root = tempRoot();
+  writeAnswers(root, HAND);
+  const ok = cli(root, ['waive', 'audience', '--reason', 'not known yet', '--review-by', '2027-03-31']);
+  assert.equal(ok.code, 0);
+  assert.match(ok.out, /STATUS audience waived/);
+  assert.deepEqual(YAML.parse(readAnswers(root)).waivers.audience, { reason: 'not known yet', review_by: '2027-03-31' });
+  assert.ok(readAnswers(root).startsWith('# keep this header\npack: demo-pack   # trailing comment\n'));
+  const before = readAnswers(root);
+  assert.equal(cli(root, ['waive', 'sources', '--reason', 'x', '--review-by', '2026-12-16']).code, 1);
+  assert.equal(cli(root, ['waive', 'sources', '--reason', '  ', '--review-by', '2027-03-31']).code, 1);
+  assert.equal(cli(root, ['waive', 'purpose', '--reason', 'x', '--review-by', '2027-03-31']).code, 1);
+  assert.equal(cli(root, ['waive', 'sources', '--reason', 'x', '--review-by', 'soon']).code, 1);
+  assert.equal(cli(root, ['waive', 'nope', '--reason', 'x', '--review-by', '2027-03-31']).code, 2);
+  assert.equal(readAnswers(root), before);
+  assert.equal(cli(root, ['waive', 'sources', '--reason', 'today is fine', '--review-by', TODAY]).code, 0);
+});
+
+test('(c) answer refuses a slot that has a waiver, and an unknown slot exits 2', () => {
+  const root = tempRoot();
+  writeAnswers(root, HAND);
+  cli(root, ['waive', 'audience', '--reason', 'later', '--review-by', '2027-03-31']);
+  const before = readAnswers(root);
+  const r = cli(root, ['answer', 'audience', '--value', 'IT admins at mid-size companies']);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /has a waiver: remove it first/);
+  assert.equal(cli(root, ['answer', 'nope', '--value', '1']).code, 2);
+  assert.equal(readAnswers(root), before);
+  assert.equal(cli(tempRoot(), ['answer', 'purpose', '--value', 'x']).code, 2);
+});
+
 // ── (d) private folders ──
 const privateDoc = (/** @type {string} */ srcPath) => edited(fullDoc(), d => {
   d.answers.sources = a([{ kind: 'private', path: srcPath }]);
@@ -221,18 +335,183 @@ test('(d) a sentinel in the private list never reaches stdout, a report, the ans
   const root = tempRoot(privateFiles);
   writeAnswers(root, privateDoc('private/notes.txt'));
   const reportPath = join(root, 'report.md');
-  const outputs = [cli(root, [join(root, 'pack.answers.yaml'), '--report', reportPath]), cli(root, ['next']), cli(root, ['frontier', '--json'])];
+  const outputs = [cli(root, [join(root, 'pack.answers.yaml'), '--report', reportPath]), cli(root, ['next']), cli(root, ['frontier', '--json']), cli(root, ['regen', '--check']), cli(root, ['coverage']),
+    cli(root, ['answer', 'never_appear', '--value', '[{private_ref: private/list.json, key: items}]'])];
   for (const o of outputs) assert.doesNotMatch(o.all, new RegExp(SENTINEL));
   assert.ok(existsSync(reportPath));
   assert.doesNotMatch(readFileSync(reportPath, 'utf8'), new RegExp(SENTINEL));
   assert.doesNotMatch(readAnswers(root), new RegExp(SENTINEL));
+  assert.equal(outputs[5].code, 0);
+});
+
+// ── (e) regen ──
+const SITE_MODULE = `schema_version: 1
+slots:
+  - id: site.url
+    ask: What is the site URL?
+    level: should
+    validate:
+      - text: {min_words: 1}
+    reject_hint: Give the URL.
+    writes: {file: config/site.json, key: substack.url}
+    depends_on: []
+  - id: site.tags
+    ask: Which tags?
+    level: should
+    validate:
+      - list: {}
+    reject_hint: List the tags.
+    writes: {file: config/site.json, key: tags}
+    depends_on: []
+`;
+const SITE_JSON = { note: 'keep', substack: { url: 'https://a.example', name: 'A' }, tags: ['x'], other: { k: 1 } };
+const siteRoot = (/** @type {Record<string, string>} */ more = {}) => tempRoot({ 'config/readiness/modules/site.yaml': SITE_MODULE, 'config/site.json': `${JSON.stringify(SITE_JSON, null, 2)}\n`, ...more });
+const siteDoc = (/** @type {any} */ url, /** @type {any} */ tags) => ({ pack: 'p', modules: ['site'], answers: { ...(url === undefined ? {} : { 'site.url': a(url) }), ...(tags === undefined ? {} : { 'site.tags': a(tags) }) }, waivers: {} });
+
+test('(e) regen --check: no difference exits 0; a changed answer lists DIFF and exits 1', () => {
+  const root = siteRoot();
+  writeAnswers(root, siteDoc('https://a.example', ['x']));
+  const same = cli(root, ['regen', '--check']);
+  assert.equal(same.code, 0);
+  assert.match(same.out, /^REGEN check: 0 differences, same 2, skipped 0/m);
+  writeAnswers(root, siteDoc('https://b.example', ['x']));
+  const diff = cli(root, ['regen', '--check']);
+  assert.equal(diff.code, 1);
+  assert.match(diff.out, /^DIFF site\.url config\/site\.json substack\.url$/m);
+  assert.match(diff.out, /1 difference, same 1/);
+  assert.equal(cli(root, ['regen']).code, 2);
+  assert.equal(cli(root, ['regen', '--check', '--write']).code, 2);
+  assert.equal(cli(tempRoot(), ['regen', '--check']).code, 2);
+});
+
+test('(e) regen skips waived, missing and failing slots and counts them', () => {
+  const root = siteRoot();
+  writeAnswers(root, { ...siteDoc('https://b.example'), waivers: { 'site.tags': { reason: 'later', review_by: '2027-03-31' } } });
+  const r = cli(root, ['regen', '--check']);
+  assert.match(r.out, /1 difference, same 0, skipped 1 \(waived 1, missing 0, failing 0\)/);
+  writeAnswers(root, siteDoc('', 'not a list'));
+  assert.match(cli(root, ['regen', '--check']).out, /skipped 2 \(waived 0, missing 0, failing 2\)/);
+  writeAnswers(root, siteDoc());
+  assert.match(cli(root, ['regen', '--check']).out, /skipped 2 \(waived 0, missing 2, failing 0\)/);
+});
+
+test('(e) regen --write sets only the changed key, keeps every other key and its order, 2-space JSON', () => {
+  const other = '{\n\t"tab": 1\n}\n';
+  const root = siteRoot({ 'config/other.json': other });
+  writeAnswers(root, siteDoc('https://b.example', ['x', 'y']));
+  const r = cli(root, ['regen', '--write']);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /REGEN write: set 2 keys in 1 file, unchanged 0/);
+  const expected = structuredClone(SITE_JSON);
+  expected.substack.url = 'https://b.example';
+  expected.tags = ['x', 'y'];
+  const text = readFileSync(join(root, 'config/site.json'), 'utf8');
+  assert.equal(text, `${JSON.stringify(expected, null, 2)}\n`);
+  assert.deepEqual(Object.keys(JSON.parse(text)), ['note', 'substack', 'tags', 'other']);
+  assert.equal(readFileSync(join(root, 'config/other.json'), 'utf8'), other);
+  assert.equal(cli(root, ['regen', '--check']).code, 0);
+});
+
+test('(e) regen --write creates a missing key path and leaves a file with no difference untouched', () => {
+  const root = siteRoot();
+  writeAnswers(root, siteDoc('https://a.example', ['x']));
+  const before = readFileSync(join(root, 'config/site.json'), 'utf8');
+  writeFileSync(join(root, 'config/site.json'), before.replace(/\n$/, '').replace(/ {2}/g, '   '));
+  const spaced = readFileSync(join(root, 'config/site.json'), 'utf8');
+  assert.equal(cli(root, ['regen', '--write']).code, 0);
+  assert.equal(readFileSync(join(root, 'config/site.json'), 'utf8'), spaced);
+  writeFileSync(join(root, 'config/site.json'), JSON.stringify({ note: 'n' }));
+  assert.equal(cli(root, ['regen', '--write']).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'config/site.json'), 'utf8')), { note: 'n', substack: { url: 'https://a.example' }, tags: ['x'] });
+});
+
+test('(e) a slot that writes into a private root is a slot-file problem (exit 2)', () => {
+  const root = siteRoot({ 'config/readiness/pack.json': PACK_JSON, 'config/readiness/modules/site.yaml': SITE_MODULE.replace('config/site.json, key: tags', 'private/site.json, key: tags') });
+  writeAnswers(root, siteDoc('https://a.example', ['x']));
+  for (const args of [['regen', '--check'], ['next'], ['coverage']]) {
+    const r = cli(root, args);
+    assert.equal(r.code, 2, args[0]);
+    assert.match(r.all, /writes.file is under a private root/);
+  }
+  const escape = siteRoot({ 'config/readiness/modules/site.yaml': SITE_MODULE.replace('config/site.json, key: tags', '../outside.json, key: tags') });
+  writeAnswers(escape, siteDoc('https://a.example', ['x']));
+  assert.match(cli(escape, ['regen', '--check']).all, /writes.file must be a path inside the pack root/);
+});
+
+// ── (f) coverage ──
+const COVER_PACK = JSON.stringify({ note: 'synthetic', private_roots: [], config_files: ['config/site.json', 'config/formats/*.json'] });
+const coverRoot = () => siteRoot({
+  'config/readiness/pack.json': COVER_PACK,
+  'config/readiness/modules/site.yaml': SITE_MODULE.replace('key: substack.url', 'key: substack'),
+  'config/formats/b.json': '{"x": 1, "note": "skip me"}',
+  'config/formats/a.json': '{"x": 1, "y": {"z": [1, 2]}}',
+  'config/formats/readme.txt': 'not json',
+});
+
+test('(f) coverage lists uncovered leaf keys in file then key order; an ancestor covers its subtree; note is skipped', () => {
+  const root = coverRoot();
+  const r = cli(root, ['coverage']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.out.trim().split('\n'), [
+    'UNCOVERED config/site.json substack.url',
+    'UNCOVERED config/site.json substack.name',
+    'UNCOVERED config/site.json tags',
+    'UNCOVERED config/site.json other.k',
+    'UNCOVERED config/formats/a.json x',
+    'UNCOVERED config/formats/a.json y.z',
+    'UNCOVERED config/formats/b.json x',
+    'COVERAGE 7 of 7 config keys not written by any slot, in 3 files',
+  ]);
+});
+
+test('(f) coverage counts a module slot only when the answers file names the module; --strict exits 1 while anything is uncovered', () => {
+  const root = coverRoot();
+  writeAnswers(root, siteDoc());
+  const r = cli(root, ['coverage']);
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.out, /substack/);
+  assert.doesNotMatch(r.out, /site\.json tags/);
+  assert.match(r.out, /COVERAGE 4 of 7/);
+  assert.equal(cli(root, ['coverage', '--strict']).code, 1);
+  assert.equal(cli(root, ['coverage', join(root, 'pack.answers.yaml')]).code, 0);
+  const none = tempRoot();
+  const empty = cli(none, ['coverage', '--strict']);
+  assert.equal(empty.code, 0);
+  assert.match(empty.out, /COVERAGE 0 of 0 config keys/);
+  assert.equal(cli(root, ['coverage', join(root, 'missing.yaml')]).code, 2);
+});
+
+// ── (g) config only ──
+test('(g) a new module slot with writes takes part in regen and coverage with no code change', () => {
+  const root = siteRoot({ 'config/readiness/pack.json': COVER_PACK });
+  writeAnswers(root, siteDoc('https://b.example', ['x']));
+  assert.match(cli(root, ['coverage']).out, /UNCOVERED config\/site.json other.k/);
+  assert.equal(cli(root, ['regen', '--check']).code, 1);
+  // a new slot, added as config only, for the key nothing wrote
+  writeFileSync(join(root, 'config/readiness/modules/site.yaml'), `${SITE_MODULE}  - id: site.other
+    ask: Which other settings?
+    level: should
+    validate:
+      - object: {fields: [k]}
+    reject_hint: Give k.
+    writes: {file: config/site.json, key: other}
+    depends_on: []
+`);
+  writeAnswers(root, { ...siteDoc('https://b.example', ['x']), answers: { ...siteDoc('https://b.example', ['x']).answers, 'site.other': a({ k: 2 }) } });
+  const cov = cli(root, ['coverage']);
+  assert.doesNotMatch(cov.out, /other\.k/);
+  const diff = cli(root, ['regen', '--check']);
+  assert.match(diff.out, /^DIFF site\.other config\/site\.json other$/m);
+  assert.equal(cli(root, ['regen', '--write']).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'config/site.json'), 'utf8')).other, { k: 2 });
+  assert.equal(cli(root, ['regen', '--check']).code, 0);
 });
 
 // ── (h) import boundary ──
 test('(h) both files in tools/readiness/ import only node built-ins and yaml', () => {
   const dir = join(REPO, 'tools/readiness');
   const files = readdirSync(dir).filter(n => n.endsWith('.mjs'));
-  assert.deepEqual(files.sort(), ['readiness.mjs']);
+  assert.deepEqual(files.sort(), ['answers.mjs', 'readiness.mjs']);
   for (const f of files) {
     const src = readFileSync(join(dir, f), 'utf8');
     const specs = [...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map(m => m[1]);
