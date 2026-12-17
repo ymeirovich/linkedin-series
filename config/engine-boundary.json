@@ -37,6 +37,7 @@
       "tools/ci/judge-record.mjs",
       "tools/ci/render-record.mjs",
       "tools/metrics/import-analytics.mjs",
+      "tools/narration/narrate.mjs",
       "tools/slop-lint.mjs"
     ]
   },

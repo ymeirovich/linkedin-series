@@ -1,0 +1,14 @@
+{
+  "voice": "af_heart",
+  "speed": 1,
+  "gapSentence": 0.28,
+  "gapScene": 0.75,
+  "leadIn": 0.9,
+  "tail": 2.2,
+  "captionMaxChars": 58,
+  "sampleRate": 48000,
+  "loudness_target_lufs": -16,
+  "true_peak_dbtp": -1.5,
+  "min_silence_s": 1.0,
+  "timingGlobal": "PVM"
+}

@@ -9,7 +9,8 @@
     "ci": "node tools/ci/run.mjs",
     "leak": "node tools/ci/leak-check.mjs",
     "fixtures": "node tools/ci/build-fixtures.mjs",
-    "ready": "node tools/readiness/readiness.mjs"
+    "ready": "node tools/readiness/readiness.mjs",
+    "narrate": "node tools/narration/narrate.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"
