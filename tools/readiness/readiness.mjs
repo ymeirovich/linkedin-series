@@ -311,6 +311,19 @@ export function evaluate(answersDoc, slots, { root, today, limits, privateRoots 
     if (!byId.has(id) && !found.some(p => p.slot === id && p.problem.startsWith('no slot'))) add(null, id, 'present', 'no slot with this id: an answer or waiver names an unknown slot');
   }
 
+  /** A waiver that stands on its own: a reason, a real review_by that has not passed. @param {string} id */
+  const waiverStands = id => { const w = waivers[id]; return Object.hasOwn(waivers, id) && isObject(w) && nonEmpty(w.reason) && typeof w.review_by === 'string' && isRealDate(w.review_by) && w.review_by >= today; };
+  /** @type {Map<string, boolean>} */ const waivedMemo = new Map();
+  /** Waived for good: the waiver stands and so does one on every slot that lists it in depends_on (SER-A11 card 1). @param {string} id @returns {boolean} */
+  const waivedOk = id => {
+    if (!waivedMemo.has(id)) waivedMemo.set(id, waiverStands(id) && !hasAnswer(id) && unwaivedDependents(id).length === 0);
+    return /** @type {boolean} */ (waivedMemo.get(id));
+  };
+  /** @param {string} id */
+  const hasAnswer = id => isObject(answers[id]) && hasValue(id);
+  /** Slots that list `id` in depends_on and are not themselves waived. @param {string} id */
+  const unwaivedDependents = id => slots.filter(x => (x.depends_on || []).includes(id) && !waivedOk(x.id)).map(x => x.id);
+
   for (const s of slots) {
     counts[s.level].total++;
     const a = isObject(answers[s.id]) ? answers[s.id] : null;
@@ -323,6 +336,8 @@ export function evaluate(answersDoc, slots, { root, today, limits, privateRoots 
       if (!isObject(w) || !nonEmpty(w.reason)) { fail(s, 'present', 'waiver has no reason'); continue; }
       if (typeof w.review_by !== 'string' || !isRealDate(w.review_by)) { fail(s, 'present', 'waiver review_by must be a date like 2027-03-31'); continue; }
       if (w.review_by < today) { fail(s, 'present', `waiver expired on ${w.review_by}: it no longer applies`); continue; }
+      const needs = unwaivedDependents(s.id);
+      if (needs.length) { fail(s, 'present', `${needs.join(', ')} depend on it; answer it, or waive them first`); continue; }
       waived++;
       st[s.id] = { status: 'waived', problem: null };
       continue;
@@ -395,12 +410,12 @@ const summaryLine = r => `READINESS ${r.verdict} must ${r.must.ok}/${r.must.tota
 
 // ───────────────────────── pack config and context ─────────────────────────
 /**
- * config/readiness/pack.json: private roots and the config files the coverage list reads. Absent file = none of either.
- * @param {string} root @returns {{private_roots: string[], config_files: string[]}}
+ * config/readiness/pack.json: private roots, the config files the coverage list reads, and the settings no question asks (not_asked). Absent file = none of these.
+ * @param {string} root @returns {{private_roots: string[], config_files: string[], not_asked: {file: string, key?: string, reason: string}[]}}
  */
 export function loadPack(root) {
   const file = join(root, 'config/readiness/pack.json');
-  if (!existsSync(file)) return { private_roots: [], config_files: [] };
+  if (!existsSync(file)) return { private_roots: [], config_files: [], not_asked: [] };
   let p;
   try { p = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`config/readiness/pack.json: ${/** @type {Error} */ (e).message}`); }
   if (!isObject(p)) throw new Error('config/readiness/pack.json: needs an object');
@@ -411,7 +426,15 @@ export function loadPack(root) {
     if (v.some((/** @type {string} */ x) => (glob ? x.slice(0, x.lastIndexOf('/') + 1) : x).includes('*'))) throw new Error(`config/readiness/pack.json: ${name}: a * is allowed in the file name only`);
     return v;
   };
-  return { private_roots: list('private_roots', false), config_files: list('config_files', true) };
+  const na = p.not_asked === undefined ? [] : p.not_asked;
+  if (!Array.isArray(na)) throw new Error('config/readiness/pack.json: not_asked must be a list of {file, key?, reason}');
+  const notAsked = na.map((/** @type {any} */ e, /** @type {number} */ i) => {
+    const tag = `config/readiness/pack.json: not_asked item ${i + 1}`;
+    if (!isObject(e) || typeof e.file !== 'string' || typeof e.reason !== 'string' || !e.reason.trim() || (e.key !== undefined && (typeof e.key !== 'string' || !e.key.trim()))) throw new Error(`${tag} must be {file, key?, reason} with a reason`);
+    if (!e.file.trim() || isAbsolute(e.file) || e.file.split(/[\\/]/).includes('..') || e.file.slice(0, e.file.lastIndexOf('/') + 1).includes('*')) throw new Error(`${tag}: file must be a relative path inside the pack root, with a * in the file name only`);
+    return e.key === undefined ? { file: e.file, reason: e.reason } : { file: e.file, key: e.key, reason: e.reason };
+  });
+  return { private_roots: list('private_roots', false), config_files: list('config_files', true), not_asked: notAsked };
 }
 
 /** Read order of the pack: answers file (if any), slots, limits, pack config. Throws on anything unusable. */

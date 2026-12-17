@@ -1,5 +1,5 @@
 {
-  "note": "Pack settings for the readiness gate. private_roots: folders whose files the gate checks only where the folder exists (the operator's machine), notes as not checked where it does not (GitHub), and never prints. config_files: the config files `coverage` reads for keys no slot writes; a * is allowed in the file name only.",
+  "note": "Pack settings for the readiness gate. private_roots: folders whose files the gate checks only where the folder exists (the operator's machine), notes as not checked where it does not (GitHub), and never prints. config_files: the config files `coverage` reads for keys no slot writes; a * is allowed in the file name only. not_asked: [{file, key?, reason}] settings no question asks (no key = the whole file); coverage lists them and does not count them as uncovered.",
   "private_roots": ["private/"],
   "config_files": [
     "config/series.json",
@@ -7,5 +7,11 @@
     "config/metrics.json",
     "config/analytics-exports.json",
     "config/formats/*.json"
+  ],
+  "not_asked": [
+    {"file": "config/metrics.json", "reason": "results module settings (SER-M1a): metric definitions, not setup answers"},
+    {"file": "config/analytics-exports.json", "reason": "results module settings (SER-M1b): how LinkedIn's export file is read"},
+    {"file": "config/artifact-kinds.json", "reason": "checker settings (SER-T0d1): where each artifact file is found"},
+    {"file": "config/formats/*.json", "key": "format", "reason": "equals the file name"}
   ]
 }

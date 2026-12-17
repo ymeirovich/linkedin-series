@@ -523,3 +523,99 @@ test('(h) both files in tools/readiness/ import only node built-ins and yaml', (
     assert.doesNotMatch(src, /tools\/ci\//, `${f} mentions tools/ci/ in code`);
   }
 });
+
+// ══════════════ SER-R2b ══════════════
+// ── (c) not asked ──
+const NOT_ASKED_PACK = (/** @type {any[]} */ na) => JSON.stringify({ note: 'synthetic', private_roots: [], config_files: ['config/site.json', 'config/formats/*.json'], not_asked: na });
+test('(c) coverage lists each NOT ASKED entry with its reason, counts the keys it covers, and --strict fails only on uncovered keys', () => {
+  const root = siteRoot({
+    'config/formats/a.json': '{"format": "a", "x": 1}',
+    'config/readiness/pack.json': NOT_ASKED_PACK([
+      { file: 'config/formats/*.json', key: 'format', reason: 'equals the file name' },
+      { file: 'config/site.json', key: 'other', reason: 'module setting' },
+    ]),
+  });
+  writeAnswers(root, siteDoc('https://a.example', ['x']));
+  const r = cli(root, ['coverage']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.out.trim().split('\n'), [
+    'NOT ASKED config/formats/*.json format: equals the file name',
+    'NOT ASKED config/site.json other: module setting',
+    'UNCOVERED config/site.json substack.name',
+    'UNCOVERED config/formats/a.json x',
+    'COVERAGE 2 of 6 config keys not written by any slot, in 2 files; 2 listed as not asked',
+  ]);
+  assert.equal(cli(root, ['coverage', '--strict']).code, 1);
+  // a whole file listed (no key) covers all of its keys
+  writeFileSync(join(root, 'config/readiness/pack.json'), NOT_ASKED_PACK([{ file: 'config/formats/a.json', reason: 'whole file' }, { file: 'config/site.json', key: 'other', reason: 'r' }, { file: 'config/site.json', key: 'substack.name', reason: 'r' }]));
+  const strict = cli(root, ['coverage', '--strict']);
+  assert.equal(strict.code, 0);
+  assert.match(strict.out, /NOT ASKED config\/formats\/a\.json: whole file/);
+  assert.match(strict.out, /COVERAGE 0 of 6 .*; 4 listed as not asked/);
+});
+
+test('(c) a key both written by a slot and listed as not asked exits 2; a bad not_asked entry exits 2', () => {
+  const root = siteRoot({ 'config/readiness/pack.json': NOT_ASKED_PACK([{ file: 'config/site.json', key: 'substack', reason: 'oops' }]) });
+  writeAnswers(root, siteDoc('https://a.example', ['x']));
+  const r = cli(root, ['coverage']);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /config\/site\.json substack\.url: written by slot site\.url and listed as not asked/);
+  for (const bad of [[{ file: 'config/site.json', key: 'other' }], [{ file: 'config/site.json', key: 'other', reason: ' ' }], [{ file: '../x.json', reason: 'r' }], [{ file: 'config/*/x.json', reason: 'r' }], 'nope']) {
+    writeFileSync(join(root, 'config/readiness/pack.json'), NOT_ASKED_PACK(bad));
+    assert.equal(cli(root, ['coverage']).code, 2, JSON.stringify(bad));
+  }
+});
+
+// ── (d) waivers others depend on ──
+const WAIVE_GATES = ['waive', 'human.gates', '--reason', 'not decided yet', '--review-by', '2027-03-31'];
+test('(d) card 1: waiving human.gates is refused naming done.criteria; allowed once done.criteria is waived', () => {
+  const root = tempRoot();
+  writeAnswers(root, edited(fullDoc(), d => { delete d.answers['human.gates']; delete d.answers['done.criteria']; }));
+  const refused = cli(root, WAIVE_GATES);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.out.trim(), 'WAIVE REFUSED human.gates: done.criteria depend on it; answer it, or waive them first');
+  assert.equal(YAML.parse(readAnswers(root)).waivers['human.gates'], undefined);
+  assert.equal(cli(root, ['waive', 'done.criteria', '--reason', 'later', '--review-by', '2027-03-31']).code, 0);
+  const ok = cli(root, WAIVE_GATES);
+  assert.equal(ok.code, 0, ok.all);
+  assert.match(ok.out, /STATUS human\.gates waived/);
+});
+
+test('(d) card 1: waiving a slot whose dependent is answered is refused; a slot nothing depends on is waived as before', () => {
+  const root = tempRoot();
+  writeAnswers(root, edited(fullDoc(), d => { delete d.answers['unit.of_work']; delete d.answers['human.gates']; delete d.answers['done.criteria']; delete d.answers['publish.destination']; }));
+  const r = cli(root, ['waive', 'unit.of_work', '--reason', 'x', '--review-by', '2027-03-31']);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /WAIVE REFUSED unit\.of_work: publish\.destination depend on it/);
+  assert.equal(cli(root, ['waive', 'purpose', '--reason', 'x', '--review-by', '2027-03-31']).code, 1, 'an answered slot is still refused');
+  assert.equal(cli(root, ['waive', 'success.measure', '--reason', 'x', '--review-by', '2027-03-31']).code, 1);
+});
+
+test('(d) card 1: a hand-written waiver others depend on is a blocker on that slot, and next asks for it instead of ending at FAIL', () => {
+  const root = tempRoot();
+  writeAnswers(root, edited(fullDoc(), d => { delete d.answers['human.gates']; d.waivers['human.gates'] = { reason: 'by hand', review_by: '2027-03-31' }; }));
+  const r = cli(root, []);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /\| human\.gates \| must \| present \| done\.criteria depend on it; answer it, or waive them first \|/);
+  const next = cli(root, ['next']);
+  assert.equal(next.code, 1);
+  assert.match(next.out, /^NEXT human\.gates \(must\)/);
+  assert.doesNotMatch(next.out, /NEXT none/);
+  // waiving the dependents too makes it stand
+  const both = edited(fullDoc(), d => {
+    for (const k of ['human.gates', 'done.criteria']) { delete d.answers[k]; d.waivers[k] = { reason: 'both', review_by: '2027-03-31' }; }
+  });
+  writeAnswers(root, both);
+  assert.match(cli(root, []).out, /^READINESS PASS must 7\/9 should 1\/1 waived 2 blockers 0/m);
+});
+
+// ── (f) import boundary, as shipped ──
+test('(f) readiness.mjs loads answers.mjs with a static import; no file in tools/readiness/ uses a computed import( (the synthetic proof is in test (j))', () => {
+  const src = readFileSync(join(REPO, 'tools/readiness/readiness.mjs'), 'utf8');
+  assert.match(src, /^import \{ runCommand \} from '\.\/answers\.mjs';$/m);
+  for (const f of readdirSync(join(REPO, 'tools/readiness')).filter(n => n.endsWith('.mjs'))) {
+    const text = readFileSync(join(REPO, 'tools/readiness', f), 'utf8');
+    assert.doesNotMatch(text, /\bimport\s*\(/, `${f} has an import(`);
+  }
+  assert.doesNotMatch(readFileSync(join(REPO, 'tools/readiness/answers.mjs'), 'utf8'), /readiness\.mjs'/);
+});

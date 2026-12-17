@@ -1,6 +1,6 @@
 // @ts-check
 // Purpose: the readiness commands that write or compare: init, answer, waive (pack.answers.yaml), regen (config files from answers), coverage.
-//          Imports node built-ins and yaml only; readiness.mjs passes the evaluator's helpers in (deps), so neither file imports the other.
+//          Imports node built-ins and yaml only; readiness.mjs passes the evaluator's helpers in (deps), so this file never imports readiness.mjs.
 // Usage: called by tools/readiness/readiness.mjs <init|answer|waive|regen|coverage> ... (see README §Readiness).
 // Output: lines for the CLI to print and an exit code (0 done, 1 refused or differences found, 2 error by throwing). Never prints a value read from a private file.
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -139,6 +139,10 @@ function waive(a, d) {
   if (reviewBy < a.today) return { code: 1, out: [`WAIVE REFUSED ${id}: --review-by ${reviewBy} is in the past (today ${a.today})`] };
   const answers = d.isObject(ctx.doc.answers) ? ctx.doc.answers : {};
   if (Object.hasOwn(answers, id)) return { code: 1, out: [`WAIVE REFUSED ${id}: has an answer: a slot has an answer or a waiver, not both`] };
+  // SER-A11 card 1: a waiver on a slot another slot depends on is refused, unless every one of those slots is itself waived.
+  const status = new Map(d.evaluateContext(ctx, a.root, a.today).slots.map((/** @type {any} */ x) => [x.id, x.status]));
+  const needs = ctx.slots.filter((/** @type {any} */ x) => (x.depends_on || []).includes(id) && status.get(x.id) !== 'waived').map((/** @type {any} */ x) => x.id);
+  if (needs.length) return { code: 1, out: [`WAIVE REFUSED ${id}: ${needs.join(', ')} depend on it; answer it, or waive them first`] };
   writeText(ctx.file, upsert(readFileSync(ctx.file, 'utf8'), ctx.file, 'waivers', id, { reason, review_by: reviewBy }));
   return { code: 0, out: [`WAIVE ${id} until ${reviewBy}`, statusLine(a, d, id)] };
 }
@@ -232,14 +236,31 @@ function leaves(v, prefix, out) {
   else if (prefix) out.push(prefix);
 }
 
+/** Does a pack.json file pattern (a * in the file name only) name this file? @param {string} pat @param {string} file */
+function fileMatches(pat, file) {
+  const re = new RegExp(`^${pat.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+  return re.test(file);
+}
+/** Key `k` is `base` or lies under it. @param {string} k @param {string} base */
+const underKey = (k, base) => k === base || k.startsWith(`${base}.`);
+
 /** @param {Args} a @param {Deps} d @returns {Result} */
 function coverage(a, d) {
   const explicit = a.positional[0] ?? null;
   const ctx = d.loadContext(a.root, explicit, { required: explicit !== null });
   /** @type {string[]} */ const out = [];
-  let total = 0; let uncovered = 0;
+  let total = 0; let uncovered = 0; let notAsked = 0;
   const files = expandFiles(a.root, ctx.pack.config_files);
-  const writes = ctx.slots.filter((/** @type {any} */ s) => s.writes).map((/** @type {any} */ s) => ({ file: s.writes.file.split('/').filter((/** @type {string} */ x) => x && x !== '.').join('/'), key: s.writes.key }));
+  const norm = (/** @type {string} */ f) => f.split('/').filter((/** @type {string} */ x) => x && x !== '.').join('/');
+  const writes = ctx.slots.filter((/** @type {any} */ s) => s.writes).map((/** @type {any} */ s) => ({ slot: s.id, file: norm(s.writes.file), key: s.writes.key }));
+  /** @type {{file: string, key?: string, reason: string}[]} */ const skip = ctx.pack.not_asked || [];
+  // a key is written by a slot or listed as not asked, never both
+  for (const w of writes) for (const n of skip) {
+    if (fileMatches(norm(n.file), w.file) && (n.key === undefined || underKey(w.key, n.key) || underKey(n.key, w.key))) {
+      throw new Error(`${w.file} ${w.key}: written by slot ${w.slot} and listed as not asked in config/readiness/pack.json`);
+    }
+  }
+  for (const n of skip) out.push(`NOT ASKED ${n.file}${n.key === undefined ? '' : ` ${n.key}`}: ${n.reason}`);
   for (const file of files) {
     let json;
     try { json = JSON.parse(readFileSync(join(a.root, file), 'utf8')); } catch { throw new Error(`${file}: not valid JSON`); }
@@ -247,12 +268,13 @@ function coverage(a, d) {
     leaves(json, '', keys);
     for (const k of keys) {
       total++;
-      if (writes.some((/** @type {any} */ w) => w.file === file && (k === w.key || k.startsWith(`${w.key}.`)))) continue;
+      if (writes.some((/** @type {any} */ w) => w.file === file && underKey(k, w.key))) continue;
+      if (skip.some(n => fileMatches(norm(n.file), file) && (n.key === undefined || underKey(k, n.key)))) { notAsked++; continue; }
       uncovered++;
       out.push(`UNCOVERED ${file} ${k}`);
     }
   }
-  out.push(`COVERAGE ${uncovered} of ${total} config key${total === 1 ? '' : 's'} not written by any slot, in ${files.length} file${files.length === 1 ? '' : 's'}`);
+  out.push(`COVERAGE ${uncovered} of ${total} config key${total === 1 ? '' : 's'} not written by any slot, in ${files.length} file${files.length === 1 ? '' : 's'}${skip.length ? `; ${notAsked} listed as not asked` : ''}`);
   return { code: a.flags.has('strict') && uncovered ? 1 : 0, out };
 }
 
