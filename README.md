@@ -56,6 +56,11 @@ export, one file per post, downloaded in one sitting per four posts into `privat
 `node tools/metrics/import-analytics.mjs <file> --write` reads it. Demographics are never read. Export layouts live in
 `config/analytics-exports.json`.
 
+## Narration
+`npm run narrate -- <composition dir>` builds a post's `narration.wav`, `timing.js` and `data-duration` from `<dir>/narration/sentences.json`: local TTS per sentence (cached, so a rerun makes no TTS call), one measured clock, captions, loudness −16 LUFS.
+It then measures the result (LUFS, true peak, silences inside the speech) and prints one `NARRATION PASS|FAIL` line; exit 0 pass, 1 fail, 2 error. `--measure-only` measures an existing `narration.wav`.
+Defaults are in `config/narration.json`; a post's `sentences.json` overrides any of them. A sentence may list `beats: [phrase]` to get a beat at the end of each phrase.
+
 ## Readiness
 A process starts from answers, not code. Setup questions are slots (`config/readiness/core.yaml`, plus `modules/<name>.yaml`); a
 `pack.answers.yaml` must meet four thresholds, all decided by script: present, valid, sufficient, consistent. Run
