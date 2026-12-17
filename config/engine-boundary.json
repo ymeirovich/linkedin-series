@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "classes": {
+    "engine": [
+      "tools/ci/fixtures.mjs",
+      "tools/ci/leak-check.mjs",
+      "tools/ci/lib.mjs",
+      "tools/ci/run.mjs",
+      "tools/metrics/metrics.mjs",
+      "tools/readiness/answers.mjs",
+      "tools/readiness/readiness.mjs"
+    ],
+    "shared_check": [
+      "tools/ci/checks/no-cdn.mjs",
+      "tools/ci/checks/no-version-numbers.mjs",
+      "tools/ci/checks/redaction.mjs"
+    ],
+    "pack": [
+      "tools/cards.mjs",
+      "tools/ci/build-fixtures.mjs",
+      "tools/ci/checks/article-length.mjs",
+      "tools/ci/checks/attach-named.mjs",
+      "tools/ci/checks/caption-band.mjs",
+      "tools/ci/checks/captions-present.mjs",
+      "tools/ci/checks/closing-card-address.mjs",
+      "tools/ci/checks/dim-tokens.mjs",
+      "tools/ci/checks/evidence-numbers.mjs",
+      "tools/ci/checks/linkedin-only-post.mjs",
+      "tools/ci/checks/no-hashtags.mjs",
+      "tools/ci/checks/personal-tokens.mjs",
+      "tools/ci/checks/render-record.mjs",
+      "tools/ci/checks/slop-lint.mjs",
+      "tools/ci/checks/teaser-length.mjs",
+      "tools/ci/checks/teaser-link.mjs",
+      "tools/ci/checks/timing-generated.mjs",
+      "tools/ci/checks/type-size.mjs",
+      "tools/ci/judge-record.mjs",
+      "tools/ci/render-record.mjs",
+      "tools/metrics/import-analytics.mjs",
+      "tools/slop-lint.mjs"
+    ]
+  },
+  "allowed_imports": {
+    "engine": [
+      "node:*",
+      "yaml",
+      "engine"
+    ],
+    "shared_check": [
+      "node:*",
+      "yaml",
+      "engine",
+      "shared_check"
+    ],
+    "pack": [
+      "*"
+    ]
+  },
+  "terms": [
+    "linkedin",
+    "substack",
+    "teaser",
+    "post copy",
+    "posts.json",
+    "redaction.json",
+    "'animation'"
+  ],
+  "known_couplings": [
+    {
+      "id": "C1",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "'animation'",
+      "count": 3,
+      "what": "outputs live only in a \"post\" folder or an \"animation\" folder (LOCATOR_SITES, the kind locator)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C2",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "posts.json",
+      "count": 4,
+      "what": "the item list is hard-wired to config/posts.json and private/posts.json",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C3",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "linkedin",
+      "count": 3,
+      "what": "a \"published\" post must have a post_url on linkedin.com",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C4",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "post copy",
+      "count": 3,
+      "what": "the library parses the LinkedIn \"**Post copy\" markdown layout (extractTeaserCopy)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C5",
+      "kind": "term",
+      "file": "tools/ci/fixtures.mjs",
+      "term": "'animation'",
+      "count": 2,
+      "what": "fixtures assume an animation/ folder beside the post (post.animation)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C6",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "redaction.json",
+      "count": 2,
+      "what": "the redaction list path is fixed at private/redaction.json",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C7",
+      "kind": "term",
+      "file": "tools/ci/lib.mjs",
+      "term": "teaser",
+      "count": 1,
+      "what": "the export is named after the LinkedIn teaser (extractTeaserCopy)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C8",
+      "kind": "term",
+      "file": "tools/ci/fixtures.mjs",
+      "term": "linkedin",
+      "count": 1,
+      "what": "fixtures header comment names the LinkedIn teaser file (same assumption as C5)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C9",
+      "kind": "term",
+      "file": "tools/ci/fixtures.mjs",
+      "term": "substack",
+      "count": 1,
+      "what": "fixtures header comment names a Substack article file (same assumption as C5)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C10",
+      "kind": "term",
+      "file": "tools/ci/fixtures.mjs",
+      "term": "teaser",
+      "count": 1,
+      "what": "fixtures header comment names a teaser file (same assumption as C5)",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C11",
+      "kind": "term",
+      "file": "tools/readiness/readiness.mjs",
+      "term": "substack",
+      "count": 1,
+      "what": "an error message uses substack.url as its example key",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C12",
+      "kind": "term",
+      "file": "tools/ci/leak-check.mjs",
+      "term": "redaction.json",
+      "count": 2,
+      "what": "the leak check names private/redaction.json in its comment and its refusal message",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C13",
+      "kind": "term",
+      "file": "tools/ci/run.mjs",
+      "term": "posts.json",
+      "count": 1,
+      "what": "the \"no post\" message names config/posts.json",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C14",
+      "kind": "term",
+      "file": "tools/ci/checks/redaction.mjs",
+      "term": "redaction.json",
+      "count": 2,
+      "what": "the check names private/redaction.json in its comment and its message",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    },
+    {
+      "id": "C15",
+      "kind": "import",
+      "file": "tools/ci/leak-check.mjs",
+      "term": "tools/ci/checks/redaction.mjs",
+      "count": 1,
+      "what": "an engine file imports a shared_check file (findHits); the wrong way round",
+      "since": "2026-12-18",
+      "removed_by": "the engine-assumptions run, after batch 1"
+    }
+  ]
+}
