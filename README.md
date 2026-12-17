@@ -65,6 +65,9 @@ ask instead. A new slot or module is config only, using the existing validators.
 `waive` write `pack.answers.yaml` only after the script accepts the value; `regen --check|--write` regenerates a config key from a slot's
 `writes`; `coverage` lists config keys no slot writes. Folders in `config/readiness/pack.json` `private_roots` are checked only where
 they exist, noted as not checked on GitHub, and never printed.
+LinkedIn's answers live in `pack.answers.yaml`, written with `answer` and `waive` only; a waiver on a slot others depend on is refused.
+CI requires PASS, a clean `regen --check` and a clean `coverage --strict`; a changed answer fails CI until `regen --write` brings the config along.
+Module settings no question asks are listed in `config/readiness/pack.json` under `not_asked`, each with a reason.
 
 ## When you rule on something
 Log the touch in `hitl_log.tsv`. If the same question could come up again, add or extend a theme in `rules.yaml` with
