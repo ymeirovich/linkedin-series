@@ -12,9 +12,15 @@ import {
   artifactsFor, formatOf, gateFor, loadPosts, loadRules, loadSeries, loadVocabulary, loadWaivers, missingRequired, pastReview, presentKinds,
   sha256File, validatePosts, validateRules, validateVocabulary, validateWaivers,
 } from './lib.mjs';
+import { loadSlots, validateSlots } from '../readiness/readiness.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CHECKS = join(ROOT, 'tools/ci/checks');
+
+/** Problems in config/readiness/ slot files (an unreadable file is a problem too). @param {string} root @returns {string[]} */
+function slotProblems(root) {
+  try { return validateSlots(loadSlots(root, [])); } catch (e) { return [`config/readiness: ${/** @type {Error} */ (e).message}`]; }
+}
 
 /** Human touches logged for a post in hitl_log.tsv (column 4 is the count). @param {string} root @param {string} slug */
 function hitlTouches(root, slug) {
@@ -51,6 +57,7 @@ async function main() {
     ...validateVocabulary(vocab),
     ...validateRules(rules, ROOT, CHECKS, vocab),
     ...validateWaivers(waivers, allPosts),
+    ...slotProblems(ROOT),
     ...validatePosts(allPosts, series),
     ...allPosts.filter(p => !Object.hasOwn(vocab.formats, formatOf(p, vocab))).map(p => `${p.slug}: unknown format "${formatOf(p, vocab)}" (config/formats/)`),
   ];
