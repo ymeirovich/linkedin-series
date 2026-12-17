@@ -1,0 +1,25 @@
+{
+  "note": "Layouts of LinkedIn analytics exports, read by tools/metrics/import-analytics.mjs. A changed or new export layout is an edit here, not a code change. counts: export label -> count name (declared in config/metrics.json). crossCheck: an export label whose value must equal the sum of the named counts. stopAt: the label of the first row that is never read, nor any row after it (viewer demographics). Labels not listed are ignored and named in the import report.",
+  "layouts": {
+    "linkedin-single-post": {
+      "sheet": "Post analytics",
+      "labelColumn": "A",
+      "valueColumn": "B",
+      "identity": { "post_url": "Post URL", "post_date": "Post Date" },
+      "counts": {
+        "Impressions": "impressions",
+        "Members reached": "members_reached",
+        "Reactions": "reactions",
+        "Comments": "comments",
+        "Reposts": "reposts",
+        "Saves": "saves",
+        "Sends on LinkedIn": "sends",
+        "Link engagements": "link_engagements",
+        "Profile viewers from this post": "profile_viewers",
+        "Followers gained from this post": "followers_gained"
+      },
+      "crossCheck": { "Social engagements": ["reactions", "comments", "reposts"] },
+      "stopAt": "Post viewer demographics"
+    }
+  }
+}

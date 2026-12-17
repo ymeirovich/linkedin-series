@@ -1,12 +1,13 @@
 {
   "note": "Results metrics. counts: the input counts a post record may carry (from the LinkedIn analytics export). metrics: each is sum(num) / sum(den) over those counts. summaryMetrics: the metric columns of the summary table. A new metric is one entry here, no code change. A missing count gives null with a reason, never a guess.",
-  "counts": ["impressions", "members_reached", "reactions", "comments", "reposts", "saves", "sends", "followers"],
-  "summaryMetrics": ["engagement_rate", "comment_ratio", "reach_multiple"],
+  "counts": ["impressions", "members_reached", "reactions", "comments", "reposts", "saves", "sends", "followers", "link_engagements", "profile_viewers", "followers_gained"],
+  "summaryMetrics": ["engagement_rate", "comment_ratio", "reach_multiple", "link_click_rate"],
   "metrics": {
     "engagement_rate": { "num": ["reactions", "comments", "reposts"], "den": ["impressions"], "description": "Reactions, comments and reposts per impression" },
     "comment_ratio": { "num": ["comments"], "den": ["reactions"], "description": "Comments per reaction: conversation against applause" },
     "reach_multiple": { "num": ["impressions"], "den": ["followers"], "description": "Impressions per follower: how far the post travelled past the audience" },
     "save_rate": { "num": ["saves"], "den": ["impressions"], "description": "Saves per impression" },
+    "link_click_rate": { "num": ["link_engagements"], "den": ["impressions"], "description": "Link clicks per impression: what the link in the post earned" },
     "send_rate": { "num": ["sends"], "den": ["impressions"], "description": "Sends per impression" }
   }
 }
