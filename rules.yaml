@@ -417,3 +417,19 @@ rules:
     applies_to: [teaser, article, narration]
     check: invisible-chars
     sources: [Jakeschincariol/linkedin-agent-skill@add2c23, SER-A8 (2026-12-16; only removing invisible characters may fix text automatically)]
+
+  - id: R28
+    theme: The post's first line fits before "…see more" and carries a number
+    condition: "the first non-empty line of the post copy is longer than params.maxChars characters (code points) or has no digit"
+    action: "report HIGH; blocks a post marked ready or scheduled"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
+    fixtures: {pass: tools/ci/fixtures/R28/pass, fail: tools/ci/fixtures/R28/fail}
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser]
+    check: teaser-line1
+    params: { maxChars: 140 }
+    sources: [Jakeschincariol/linkedin-agent-skill@add2c23, SER-A8 (2026-12-16; line 1 survives truncation, about 140 characters on mobile)]

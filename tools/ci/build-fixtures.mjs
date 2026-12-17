@@ -232,6 +232,10 @@ export const SPECS = {
     pass: { 'linkedin-teaser.md': teaser('A short post with 3 plain lines and no hidden characters.') },
     fail: { 'linkedin-teaser.md': teaser('A short post with a zero\u200Bwidth space hidden in it.'), 'fixture.json': { expect: 'invisible character U+200B' } },
   },
+  R28: {
+    pass: { 'linkedin-teaser.md': teaser('We checked 12 posts and found 3 hidden characters.\n\nThe rest of the post follows here.') },
+    fail: { 'linkedin-teaser.md': teaser(`${words(25)} 12\n\nThe rest of the post follows here.`), 'fixture.json': { expect: 'first line is' } },
+  },
 };
 
 /** @param {string} dir @returns {string[]} file paths below dir, relative, with forward slashes, sorted */

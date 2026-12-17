@@ -92,3 +92,4 @@ its check in the same commit. A ruling without a check is not finished.
 Branch per post or change (`post/wk-06`, `fix/closing-card`), pull request, CI passes, merge.
 Hooks in `.githooks/` (enable once per clone: `git config core.hooksPath .githooks`): credential scan and 1 MiB cap,
 leak check, 72-character subject, and the leak check plus tests before every push.
+CI rules R27 (no invisible characters; `npm run fix:invisible -- <file>` removes them, the one automatic text fix) and R28 (the post's first line is ≤ 140 characters and has a number).
