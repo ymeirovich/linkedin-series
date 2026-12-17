@@ -67,6 +67,8 @@ ask instead. A new slot or module is config only, using the existing validators.
 they exist, noted as not checked on GitHub, and never printed.
 LinkedIn's answers live in `pack.answers.yaml`, written with `answer` and `waive` only; a waiver on a slot others depend on is refused.
 CI requires PASS, a clean `regen --check` and a clean `coverage --strict`; a changed answer fails CI until `regen --write` brings the config along.
+`unwaive <slot>` removes a waiver (then `answer`). The interview skill, `/readiness-interview <pack root> [rulings files…]`, asks the open
+questions in rounds and ends on PASS; the operator invokes it, never a batch run. Answers are recorded only through the CLI, with the operator's words.
 Module settings no question asks are listed in `config/readiness/pack.json` under `not_asked`, each with a reason.
 
 ## When you rule on something
