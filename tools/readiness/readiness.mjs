@@ -1,6 +1,6 @@
 // @ts-check
 // Purpose: readiness gate. Loads setup-question slots (config/readiness/), checks a pack.answers.yaml against four threshold kinds
-//          (present, valid, sufficient, consistent) and renders a report. Imports node built-ins and yaml only: the engine will move out.
+//          (present, valid, sufficient, consistent) and renders a report. Imports node built-ins, yaml and its own sibling files only: the engine will move out.
 // Usage: node tools/readiness/readiness.mjs [answers.yaml] [--report <path>] [--today YYYY-MM-DD] [--root <dir>]
 //        exit 0 PASS, 1 FAIL, 2 error (no answers file, YAML that does not parse, invalid slot file, unknown module). An error is never a pass.
 //        node tools/readiness/readiness.mjs next|frontier [answers.yaml] [--json]   the next question, or every question askable now
@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import YAML from 'yaml';
+import { runCommand } from './answers.mjs';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LEVELS = ['must', 'should'];
@@ -505,9 +506,8 @@ async function mainSub(sub, argv) {
     const ctx = loadContext(root, p.positional[0] ?? null, { required: false });
     res = renderQuestions(sub, evaluateContext(ctx, root, today), ctx.slots, p.flags.has('json'));
   } else {
-    // Computed specifier: answers.mjs is a sibling file that receives the evaluator's helpers as an argument, so neither file imports the other.
-    const A = await import(new URL('./answers.mjs', import.meta.url).href);
-    res = A.runCommand(sub, { root, today, positional: p.positional, opts: p.opts, flags: p.flags }, { loadContext, evaluateContext, checkValue, isRealDate, isObject });
+    // answers.mjs is a sibling that receives the evaluator's helpers as an argument, so it never imports this file (no cycle).
+    res = runCommand(sub, { root, today, positional: p.positional, opts: p.opts, flags: p.flags }, { loadContext, evaluateContext, checkValue, isRealDate, isObject });
   }
   for (const line of res.out) console.log(line);
   process.exit(res.code);

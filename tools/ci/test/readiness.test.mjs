@@ -274,15 +274,31 @@ test('(i) every error path exits 2 and never prints PASS', () => {
 });
 
 // ── (j) import boundary ──
-test('(j) nothing in tools/readiness/ imports from tools/ci/', () => {
-  const dir = join(REPO, 'tools/readiness');
-  for (const f of readdirSync(dir).filter(n => n.endsWith('.mjs'))) {
-    const src = readFileSync(join(dir, f), 'utf8');
-    const specs = [...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map(m => m[1]);
-    assert.ok(specs.length > 0, `${f} has imports`);
-    for (const s of specs) {
-      assert.ok(s.startsWith('node:') || s === 'yaml', `${f} imports ${s}`);
-      assert.doesNotMatch(s, /tools\/ci|\.\.\/ci/);
-    }
+/** Problems with the imports in one source: only node built-ins, yaml and ./<file>.mjs siblings; every import( takes a string literal. @param {string} name @param {string} src @param {string[]} siblings */
+function boundaryProblems(name, src, siblings) {
+  const problems = [];
+  const specs = [...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map(m => m[1]);
+  for (const s of specs) {
+    const sibling = /^\.\/[a-z0-9-]+\.mjs$/.test(s) && siblings.includes(s.slice(2));
+    if (!(s.startsWith('node:') || s === 'yaml' || sibling)) problems.push(`${name} imports ${s}`);
   }
+  for (const m of src.matchAll(/\bimport\s*\(\s*(.?)/g)) if (m[1] !== "'" && m[1] !== '"') problems.push(`${name} has an import( whose argument is not a string literal`);
+  return problems;
+}
+test('(j) tools/readiness/ imports only node built-ins, yaml and its own files; no import( takes a computed specifier', () => {
+  const dir = join(REPO, 'tools/readiness');
+  const files = readdirSync(dir).filter(n => n.endsWith('.mjs'));
+  for (const f of files) {
+    const src = readFileSync(join(dir, f), 'utf8');
+    assert.ok([...src.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].length > 0, `${f} has imports`);
+    assert.deepEqual(boundaryProblems(f, src, files), []);
+    assert.doesNotMatch(src, /tools\/ci\/|\.\.\/ci/, `${f} mentions tools/ci/ in code`);
+  }
+  // a synthetic source proves the check itself: a computed specifier hides an import, so it is caught
+  const computed = "import { x } from 'yaml';\nconst A = await import(new URL('./answers.mjs', import.meta.url).href);\n";
+  assert.deepEqual(boundaryProblems('synthetic.mjs', computed, ['answers.mjs']), ['synthetic.mjs has an import( whose argument is not a string literal']);
+  assert.deepEqual(boundaryProblems('synthetic.mjs', "const v = 'x'; await import(v);", []), ['synthetic.mjs has an import( whose argument is not a string literal']);
+  assert.deepEqual(boundaryProblems('synthetic.mjs', "await import('node:fs'); await import('./answers.mjs');", ['answers.mjs']), []);
+  assert.deepEqual(boundaryProblems('synthetic.mjs', "import a from '../ci/lib.mjs';", ['answers.mjs']), ['synthetic.mjs imports ../ci/lib.mjs']);
+  assert.deepEqual(boundaryProblems('synthetic.mjs', "import a from './nothere.mjs';", ['answers.mjs']), ['synthetic.mjs imports ./nothere.mjs']);
 });
