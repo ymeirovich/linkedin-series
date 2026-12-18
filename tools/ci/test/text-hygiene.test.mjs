@@ -42,6 +42,28 @@ test('R27 leaves emoji, accents and dashes alone', () => {
   assert.deepEqual(findInvisible('café — 🙂 “x” …'), []);
 });
 
+test('R27 keeps emoji joined by a zero-width joiner, in the check and in --fix', () => {
+  const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'; // 👨‍👩‍👧
+  const profession = '\u{1F469}\u{1F3FD}\u200D\u{1F4BB}'; // 👩🏽‍💻 with a skin tone
+  const withVs = '\u2764\uFE0F\u200D\u{1F525}'; // ❤️‍🔥 with a variation selector
+  const text = `family ${family}, profession ${profession}, heart ${withVs}.\n`;
+  assert.deepEqual(findInvisible(text), []);
+  assert.deepEqual(fixInvisible(text), { fixed: text, count: 0 });
+  const f = join(mkdtempSync(join(tmpdir(), 'inv-')), 'post.md');
+  writeFileSync(f, text);
+  const r = spawnSync(process.execPath, [SCRIPT, '--fix', f], { encoding: 'utf8' });
+  assert.match(r.stdout, /removed 0/);
+  assert.equal(readFileSync(f, 'utf8'), text);
+});
+
+test('R27 still flags and removes a joiner between letters, or next to an emoji on one side only', () => {
+  assert.deepEqual(findInvisible('a\u200Db').map(f => f.cp), ['U+200D']);
+  assert.equal(fixInvisible('a\u200Db').fixed, 'ab');
+  const half = '\u{1F469}\u200Dx and y\u200D\u{1F4BB}';
+  assert.equal(findInvisible(half).length, 2);
+  assert.equal(fixInvisible(`\u{1F468}\u200D\u{1F469} a\u200Db`).fixed, '\u{1F468}\u200D\u{1F469} ab');
+});
+
 test('R28 counts an emoji and an accented letter as one character each', () => {
   assert.deepEqual(line1Problems('é'.repeat(139) + '1', 140), []);
   assert.deepEqual(line1Problems('🙂'.repeat(139) + '1', 140), []);

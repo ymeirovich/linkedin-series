@@ -9,6 +9,15 @@ import { pathToFileURL } from 'node:url';
 // Format characters (zero-width, joiners, word joiner, BOM, bidi controls, soft hyphen), tag characters, no-break spaces.
 const INVISIBLE = /[\p{Cf}\u00AD\u{E0000}-\u{E007F}\u00A0\u202F]/gu;
 
+// A zero-width joiner between two emoji (variation selectors and skin tones may sit before it) builds one emoji, e.g. a family; it is not hidden text.
+const EMOJI_JOINER = /(?<=\p{Extended_Pictographic}[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]*)\u200D(?=\p{Extended_Pictographic})/uy;
+
+/** @param {string} text @param {number} at index of a U+200D */
+function joinsEmoji(text, at) {
+  EMOJI_JOINER.lastIndex = at;
+  return EMOJI_JOINER.test(text);
+}
+
 /** @param {string} cp */
 const label = cp => 'U+' + cp.codePointAt(0)?.toString(16).toUpperCase().padStart(4, '0');
 
@@ -19,6 +28,7 @@ export function findInvisible(text) {
   let last = 0;
   for (const m of text.matchAll(INVISIBLE)) {
     const at = m.index ?? 0;
+    if (m[0] === '\u200D' && joinsEmoji(text, at)) continue;
     for (let i = last; i < at; i++) if (text.charCodeAt(i) === 10) line++;
     last = at;
     out.push({ cp: label(m[0]), line });
@@ -29,7 +39,11 @@ export function findInvisible(text) {
 /** Remove the invisible characters; no-break spaces become ordinary spaces. @param {string} text */
 export function fixInvisible(text) {
   let n = 0;
-  const fixed = text.replace(INVISIBLE, c => { n++; return c === '\u00A0' || c === '\u202F' ? ' ' : ''; });
+  const fixed = text.replace(INVISIBLE, (c, at) => {
+    if (c === '\u200D' && joinsEmoji(text, at)) return c;
+    n++;
+    return c === '\u00A0' || c === '\u202F' ? ' ' : '';
+  });
   return { fixed, count: n };
 }
 

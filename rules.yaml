@@ -405,7 +405,7 @@ rules:
 
   - id: R27
     theme: No invisible characters in post, article or narration text
-    condition: "post copy, article or narration text contains a zero-width or other format character, a soft hyphen, a tag character, or a no-break space"
+    condition: "post copy, article or narration text contains a zero-width or other format character (not the joiner inside one emoji), a soft hyphen, a tag character, or a no-break space"
     action: "report HIGH; blocks a post marked ready or scheduled; the only automatic fix is removing them: npm run fix:invisible -- <file>"
     owner: yitzchak
     review_by: 2027-03-10
