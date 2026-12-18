@@ -670,6 +670,7 @@ test('(c) coverage --strict on the shipped answers exits 0 with the four NOT ASK
     'NOT ASKED config/artifact-kinds.json: checker settings (SER-T0d1): where each artifact file is found',
     'NOT ASKED config/formats/*.json format: equals the file name',
     'NOT ASKED config/series.json teaserParagraph: checker limits measured from the published posts (SER-T0f2a), not setup answers',
+    'NOT ASKED config/lexicons/slop.yaml: word lists and protected names for tools/slop-lint.mjs (SER-T0f2b): banned, abstract, failure_markers, protected_names, pack_words, pack_structures are checker data, not setup answers',
   ]);
   assert.match(r.out, /^COVERAGE 0 of 66 config keys not written by any slot, in 6 files; 52 listed as not asked$/m);
   assert.doesNotMatch(r.out, /UNCOVERED/);

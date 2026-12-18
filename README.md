@@ -43,6 +43,9 @@ a **fail** fixture must produce a finding at the rule's level whose message cont
 intended reason. `npm run ci` runs them after the rule check (`node tools/ci/fixtures.mjs` runs only them); a misbehaving
 fixture fails the run. Fixtures are required for script and render rules; `npm run fixtures` regenerates them from `tools/ci/build-fixtures.mjs`. Adding a script rule = its check + a `SPECS` entry there + the `fixtures:` line.
 
+Word lists for `tools/slop-lint.mjs` (R01) are data in `config/lexicons/slop.yaml`: `banned`, `abstract`, `failure_markers`, `protected_names`, and flag-only LOW `pack_words`/`pack_structures` with `exceptions`.
+slop-lint skips quotes, inline code and links; the pack entries are credited in `NOTICE`.
+
 After rendering a video: `node tools/ci/render-record.mjs --post <slug> --video <path.mp4>` and commit the record.
 After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --rule R19 --pass true --model <name> --note "..."`.
 
