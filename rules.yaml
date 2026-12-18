@@ -440,14 +440,15 @@ rules:
     action: "report MED; does not block; the finding names the paragraph's first words"
     owner: yitzchak
     review_by: 2027-03-10
-    version: 1
+    version: 2
     fixtures: {pass: tools/ci/fixtures/R29/pass, fail: tools/ci/fixtures/R29/fail}
     tier: auto
     type: script
     level: MED
     applies_to: [teaser]
     check: teaser-paragraphs
-    sources: [published/wk-01/linkedin-teaser.md (largest paragraph 5 sentences), published/wk-02/linkedin-teaser.md (largest paragraph 282 characters), SER-A8 (2026-12-16; paragraph shape is MED)]
+    formats: [article]
+    sources: [published/wk-01/linkedin-teaser.md (largest paragraph 5 sentences), published/wk-02/linkedin-teaser.md (largest paragraph 282 characters), SER-A8 (2026-12-16; paragraph shape is MED), SER-T0f2b (2026-12-18; limits come from article teasers, so the LinkedIn-only post is not held to them)]
 
   - id: R30
     theme: Punctuation follows the forms his edited text uses
