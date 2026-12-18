@@ -31,6 +31,7 @@
       "tools/ci/checks/no-hashtags.mjs",
       "tools/ci/checks/personal-tokens.mjs",
       "tools/ci/checks/punctuation.mjs",
+      "tools/ci/checks/quotes-verbatim.mjs",
       "tools/ci/checks/render-record.mjs",
       "tools/ci/checks/slop-lint.mjs",
       "tools/ci/checks/teaser-length.mjs",

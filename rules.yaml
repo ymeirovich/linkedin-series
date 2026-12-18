@@ -465,6 +465,21 @@ rules:
     check: punctuation
     sources: [SER-A8 (2026-12-16; ported text checks flag and never rewrite; card 4 = B), SER-V0 section 6 (wk-01 edited text - em dash 3, en dash 0, spaced hyphen 0; apostrophes mixed, no single form)]
 
+  - id: R31
+    theme: Quotations stay word for word
+    condition: "a quoted span of 4 or more words in the post or article is absent from every evidence file listed for the post, after whitespace and quote-mark normalisation only (case and punctuation count); shorter spans are ignored; private evidence that is absent gives one LOW finding"
+    action: "report HIGH; blocks a post marked ready or scheduled; the finding gives the line and the quote"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
+    fixtures: {pass: tools/ci/fixtures/R31/pass, fail: tools/ci/fixtures/R31/fail}
+    tier: auto
+    type: script
+    level: HIGH
+    applies_to: [teaser, article]
+    check: quotes-verbatim
+    sources: [SER-A7 card 10 (2026-12-16; quote-verbatim check on the protected spans), SER-A8 item 9 (2026-12-16), SER-T0c1 (2026-12-18; the 2026-12-15 failure altered a quote, and no rewriter exists now, so this guards the drafting step)]
+
   - id: R32
     theme: Narration carries a passing loudness record
     condition: "timing.js starts with the narration tool's GENERATED line and narration.measure.json is missing, lacks lufs, true_peak_dbtp, silences, reason or wav_sha256, has pass other than true, or (when narration.wav is present) its wav_sha256 differs from the audio"

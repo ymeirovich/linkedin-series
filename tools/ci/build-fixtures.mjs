@@ -257,6 +257,18 @@ export const SPECS = {
     pass: { 'linkedin-teaser.md': teaser("We checked 12 posts \u2014 it isn't a long list, and we didn't find a range of 90-140 words.") },
     fail: { 'linkedin-teaser.md': teaser('We checked 12 posts \u2013 none had the dash we expected.'), 'fixture.json': { expect: 'en dash' } },
   },
+  R31: {
+    pass: {
+      'linkedin-teaser.md': teaser('A client told me \u201Cwe never read the release notes anyway\u201D and I kept the label "ready" on the file.'),
+      'ev.md': '# Evidence\n\nClient call, 12 March: "we never read the   release notes anyway".\n',
+      'fixture.json': { evidence: ['ev.md'] },
+    },
+    fail: {
+      'linkedin-teaser.md': teaser('A client told me "we never read the release notes anyway" and moved on.'),
+      'ev.md': '# Evidence\n\nClient call, 12 March: "we never open the release notes anyway".\n',
+      'fixture.json': { evidence: ['ev.md'], expect: 'is not word for word in the evidence files' },
+    },
+  },
   R32: {
     pass: {
       ...anim(R32_COMP),

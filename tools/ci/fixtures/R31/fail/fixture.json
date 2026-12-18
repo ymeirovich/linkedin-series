@@ -1,0 +1,6 @@
+{
+  "evidence": [
+    "ev.md"
+  ],
+  "expect": "is not word for word in the evidence files"
+}
