@@ -13,35 +13,17 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import YAML from 'yaml';
 
-const BANNED = [
-  'delve', 'tapestry', 'landscape of', 'navigate the', 'in today\'s',
-  'ever-evolving', 'game-changer', 'game changer', 'unlock the', 'unlocking',
-  'harness the power', 'leverage the power', 'at the end of the day',
-  'it\'s worth noting', 'worth noting that', 'that being said',
-  'dive deep', 'deep dive into', 'let\'s explore', 'in conclusion',
-  'the key takeaway', 'key takeaways', 'here\'s the thing',
-  'revolutionize', 'revolutionary approach', 'cutting-edge',
-  'seamless', 'seamlessly', 'robust solution', 'holistic approach',
-  'best-in-class', 'paradigm shift', 'moving forward,', 'furthermore,',
-  'moreover,', 'in essence,', 'ultimately,', 'crucially,',
-  'transformative', 'empower', 'empowering', 'elevate your',
-  'a testament to', 'speaks volumes', 'no small feat',
-];
-
+// The word lists live in config/lexicons/slop.yaml, not in code.
+const LEX = YAML.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../config/lexicons/slop.yaml'), 'utf8'));
+const BANNED = LEX.banned;
 // Vague abstractions that do no work. Flagged if density is high.
-const ABSTRACT = [
-  'clarity', 'alignment', 'synergy', 'innovation', 'excellence',
-  'efficiency', 'optimization', 'transformation', 'leverage',
-  'scalability', 'value-add', 'impact', 'solutions', 'strategies',
-];
+const ABSTRACT = LEX.abstract;
+const FAILURE_MARKERS = LEX.failure_markers;
 
-const FAILURE_MARKERS = [
-  'wrong', 'failed', 'mistake', 'broke', 'broken', 'drift', 'drifted',
-  'weakest', 'unsolved', 'isn\'t solved', 'still hand', 'i got it wrong',
-  'burned', 'wasted', 'doesn\'t work', 'i know it', 'gap',
-];
 
 const sentences = (t) =>
   t.replace(/\n+/g, ' ')

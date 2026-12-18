@@ -1,0 +1,83 @@
+# Word lists read by tools/slop-lint.mjs (R01). Matching is case-insensitive.
+# banned: HIGH, any occurrence. abstract: counted per 1,000 words. failure_markers: at least one expected in a long piece.
+# protected_names: names slop-lint never matches inside (blanked like quotes and code).
+banned:
+  - delve
+  - tapestry
+  - landscape of
+  - navigate the
+  - in today's
+  - ever-evolving
+  - game-changer
+  - game changer
+  - unlock the
+  - unlocking
+  - harness the power
+  - leverage the power
+  - at the end of the day
+  - it's worth noting
+  - worth noting that
+  - that being said
+  - dive deep
+  - deep dive into
+  - let's explore
+  - in conclusion
+  - the key takeaway
+  - key takeaways
+  - here's the thing
+  - revolutionize
+  - revolutionary approach
+  - cutting-edge
+  - seamless
+  - seamlessly
+  - robust solution
+  - holistic approach
+  - best-in-class
+  - paradigm shift
+  - moving forward,
+  - furthermore,
+  - moreover,
+  - in essence,
+  - ultimately,
+  - crucially,
+  - transformative
+  - empower
+  - empowering
+  - elevate your
+  - a testament to
+  - speaks volumes
+  - no small feat
+abstract:
+  - clarity
+  - alignment
+  - synergy
+  - innovation
+  - excellence
+  - efficiency
+  - optimization
+  - transformation
+  - leverage
+  - scalability
+  - value-add
+  - impact
+  - solutions
+  - strategies
+failure_markers:
+  - wrong
+  - failed
+  - mistake
+  - broke
+  - broken
+  - drift
+  - drifted
+  - weakest
+  - unsolved
+  - isn't solved
+  - still hand
+  - i got it wrong
+  - burned
+  - wasted
+  - doesn't work
+  - i know it
+  - gap
+protected_names: []
