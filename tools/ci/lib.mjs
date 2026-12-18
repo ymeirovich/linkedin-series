@@ -106,6 +106,23 @@ export function loadSeries(root) {
 }
 
 /**
+ * The ids in config/catalogues/openers.yaml, the only values a post's `opener` may take (null is also allowed).
+ * A missing or unreadable file is an error that names the file, never an empty list that would pass everything.
+ * @param {string} root @returns {string[]}
+ */
+export function loadOpeners(root) {
+  const rel = 'config/catalogues/openers.yaml';
+  const file = join(root, rel);
+  if (!existsSync(file)) throw new Error(`${rel} not found: posts name their opener from this catalogue`);
+  const doc = YAML.parse(readFileSync(file, 'utf8'));
+  const list = doc && Array.isArray(doc.openers) ? doc.openers : null;
+  if (!list || list.length === 0 || list.some((/** @type {any} */ o) => !o || typeof o.id !== 'string' || !o.id.trim())) {
+    throw new Error(`${rel} must hold an "openers" list in which every entry has an id`);
+  }
+  return list.map((/** @type {{id: string}} */ o) => o.id);
+}
+
+/**
  * Posts from config/posts.json (public: published posts) plus private/posts.json when present (drafts in progress).
  * A slug in both comes from the public file.
  * @param {string} root @returns {Post[]}
@@ -236,15 +253,17 @@ export function validateWaivers(waivers, posts) {
  * Results-tracking fields of each post record. Allowed values come from config/series.json (postTypes, linkPlacements).
  * A published post needs published_at, post_url and link_placement; post_type is a label and stays optional.
  * loadPosts does not keep which file a slug came from, so problems are tagged by slug only.
- * @param {Post[]} posts @param {{postTypes?: string[], linkPlacements?: string[]}} series @returns {string[]} problems
+ * An `opener` must be null or an id in config/catalogues/openers.yaml (`openers`; read from the repo when not given).
+ * @param {Post[]} posts @param {{postTypes?: string[], linkPlacements?: string[]}} series @param {string[]} [openers] @returns {string[]} problems
  */
-export function validatePosts(posts, series) {
+export function validatePosts(posts, series, openers = loadOpeners(REPO_ROOT)) {
   const problems = [];
   for (const p of posts) {
     const tag = `posts (${p.slug})`;
     if (p.post_type !== undefined && !(series.postTypes || []).includes(p.post_type)) problems.push(`${tag}: post_type "${p.post_type}" is not in config/series.json postTypes`);
     if (p.link_placement !== undefined && !(series.linkPlacements || []).includes(p.link_placement)) problems.push(`${tag}: link_placement "${p.link_placement}" is not in config/series.json linkPlacements`);
     if (p.opener !== undefined && p.opener !== null && (typeof p.opener !== 'string' || !p.opener.trim())) problems.push(`${tag}: opener must be a non-empty string or null`);
+    else if (typeof p.opener === 'string' && !openers.includes(p.opener)) problems.push(`${tag}: opener "${p.opener}" is not in config/catalogues/openers.yaml`);
     if (p.status !== 'published') continue;
     if (typeof p.published_at !== 'string' || !isRealDate(p.published_at)) problems.push(`${tag}: a published post needs published_at as a real date like 2026-08-29`);
     if (typeof p.post_url !== 'string' || !p.post_url.startsWith('https://www.linkedin.com/')) problems.push(`${tag}: a published post needs post_url starting with https://www.linkedin.com/`);

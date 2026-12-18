@@ -1,6 +1,7 @@
 config/lexicons/slop.yaml (the `pack_words` and `pack_structures` entries) is adapted from li-human/slop.json in
 github.com/Jakeschincariol/linkedin-agent-skill at commit add2c23, ported as flag-only LOW findings with context
-exceptions. Its licence:
+exceptions. config/catalogues/openers.yaml is adapted from li-post/hooks.json in the same repository and commit
+(eight of its 21 hook formulas, with their templates, examples, best-for lines and traps). Its licence:
 
 MIT License
 

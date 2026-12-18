@@ -51,8 +51,9 @@ After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --r
 
 ## Results
 A post record also carries `post_type` (`proof`, `opinion`, `teach`, `story`; a label), `link_placement` (`post-end`,
-`first-comment`, `none`), `opener` (opening-pattern id or null), `published_at` and `post_url`; the allowed values live in
-`config/series.json`. A published post must have `published_at`, `post_url` and `link_placement`, or `npm run ci` fails.
+`first-comment`, `none`), `opener` (an id from `config/catalogues/openers.yaml`, or null), `published_at` and `post_url`; the allowed values live in
+`config/series.json`; the eight openers (template, best-for, trap) are in `config/catalogues/openers.yaml`, and an unknown id fails `npm run ci`.
+Each draft offers three openers at the review (a drafting-step instruction, not code). A published post must have `published_at`, `post_url` and `link_placement`, or `npm run ci` fails.
 Metrics are defined in `config/metrics.json`: adding a metric is one entry, no code change (`tools/metrics/metrics.mjs`).
 A missing count gives `null` with a reason (`missing_reference`, `invalid_input`), never a guess. The export is LinkedIn's single-post
 export, one file per post, downloaded in one sitting per four posts into `private/metrics/inbox/` (git-ignored);

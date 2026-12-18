@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
-  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, numberInEvidence, validatePosts, validateRules, validateWaivers, wordCount,
+  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, loadOpeners, numberInEvidence, validatePosts, validateRules, validateWaivers, wordCount,
 } from '../lib.mjs';
 
 test('extractTeaserCopy takes the lines between "**Post copy" and the first ---', () => {
@@ -121,5 +122,22 @@ test('validatePosts: a bad published_at, an unknown post_type or link_placement 
   assert.ok(checkPosts([{ ...PUBLISHED, post_type: 'rant' }]).some(p => p.includes('post_type "rant"')));
   assert.ok(checkPosts([{ ...PUBLISHED, link_placement: 'bio' }]).some(p => p.includes('link_placement "bio"')));
   assert.ok(checkPosts([{ ...PUBLISHED, opener: ' ' }]).some(p => p.includes('opener')));
-  assert.deepEqual(checkPosts([{ ...PUBLISHED, opener: 'cold-number' }]), []);
+});
+
+test('validatePosts: an opener is null or a catalogue id; an unknown one is named', () => {
+  assert.deepEqual(checkPosts([{ ...PUBLISHED, opener: 'number-reveal' }]), []);
+  assert.deepEqual(checkPosts([{ ...PUBLISHED, opener: null }]), []);
+  assert.deepEqual(checkPosts([{ slug: 'wk-09', status: 'draft' }]), []);
+  const bad = checkPosts([{ ...PUBLISHED, opener: 'cold-number' }]);
+  assert.ok(bad.some(p => p.includes('wk-01') && p.includes('opener "cold-number" is not in config/catalogues/openers.yaml')));
+  assert.deepEqual(validatePosts([{ ...PUBLISHED, opener: 'a-b' }], POST_SERIES, ['a-b']), []);
+});
+
+test('loadOpeners: the shipped catalogue has the eight stable ids, and a missing or empty file is a clear error', () => {
+  assert.deepEqual(loadOpeners(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')), ['number-reveal', 'mistake-confession', 'before-after', 'receipt', 'time-anchor', 'comparison', 'myth-bust', 'story-cold-open']);
+  const root = mkdtempSync(join(tmpdir(), 'openers-'));
+  assert.throws(() => loadOpeners(root), /config\/catalogues\/openers\.yaml not found/);
+  mkdirSync(join(root, 'config/catalogues'), { recursive: true });
+  writeFileSync(join(root, 'config/catalogues/openers.yaml'), 'openers: []\n');
+  assert.throws(() => loadOpeners(root), /must hold an "openers" list/);
 });
