@@ -38,3 +38,28 @@ test('R29 both published posts pass at the stored limits', () => {
     assert.deepEqual(paragraphProblems(copy, lim), [], wk);
   }
 });
+
+import { punctuationProblems } from '../checks/punctuation.mjs';
+
+test('R30 leaves the em dash, straight apostrophes and number ranges alone', () => {
+  assert.deepEqual(punctuationProblems("It isn't — quite — ready; 90–140 words, 2026-12-18.\n- a list item\n  - nested"), []);
+});
+
+test('R30 flags an en dash and a spaced hyphen used as a dash, with the line', () => {
+  const found = punctuationProblems('fine\nA – B\nC - D\nok — fine\n9 – x');
+  assert.deepEqual(found.map(f => f.line), [2, 3, 5]);
+  assert.match(found[0].msg, /^line 2: en dash "–" used as a dash/);
+  assert.match(found[1].msg, /^line 3: spaced hyphen " - " used as a dash/);
+});
+
+test('R30 flags a line that mixes straight and curly apostrophes, not two lines that each keep one', () => {
+  assert.deepEqual(punctuationProblems("it's here\nit’s there"), []);
+  const found = punctuationProblems("it's and it’s\nok");
+  assert.equal(found.length, 1);
+  assert.match(found[0].msg, /^line 1: mixes straight "'" and curly "’" apostrophes$/);
+});
+
+test('R30 ignores code and a teaser title or attach line when told to', () => {
+  assert.deepEqual(punctuationProblems('use `a - b` and `x – y`\n```\nc - d\n```\n'), []);
+  assert.deepEqual(punctuationProblems('# Week 1 - teaser\n**Attach:** `a – b`\nbody', { skip: /^#\s|^\*\*Attach/ }), []);
+});

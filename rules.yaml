@@ -448,3 +448,18 @@ rules:
     applies_to: [teaser]
     check: teaser-paragraphs
     sources: [published/wk-01/linkedin-teaser.md (largest paragraph 5 sentences), published/wk-02/linkedin-teaser.md (largest paragraph 282 characters), SER-A8 (2026-12-16; paragraph shape is MED)]
+
+  - id: R30
+    theme: Punctuation follows the forms his edited text uses
+    condition: "post copy or article uses an en dash or a spaced hyphen as a dash (an en dash between digits is a range), or one line mixes straight and curly apostrophes"
+    action: "report MED; does not block; flag only, never rewritten; the finding gives the line and the mark"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
+    fixtures: {pass: tools/ci/fixtures/R30/pass, fail: tools/ci/fixtures/R30/fail}
+    tier: auto
+    type: script
+    level: MED
+    applies_to: [teaser, article]
+    check: punctuation
+    sources: [SER-A8 (2026-12-16; ported text checks flag and never rewrite; card 4 = B), SER-V0 section 6 (wk-01 edited text - em dash 3, en dash 0, spaced hyphen 0; apostrophes mixed, no single form)]

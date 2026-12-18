@@ -243,6 +243,10 @@ export const SPECS = {
       'fixture.json': { expect: 'paragraph starting "One. Two. Three. Four. Five.…" has 8 sentences (limit 5)' },
     },
   },
+  R30: {
+    pass: { 'linkedin-teaser.md': teaser("We checked 12 posts \u2014 it isn't a long list, and we didn't find a range of 90-140 words.") },
+    fail: { 'linkedin-teaser.md': teaser('We checked 12 posts \u2013 none had the dash we expected.'), 'fixture.json': { expect: 'en dash' } },
+  },
 };
 
 /** @param {string} dir @returns {string[]} file paths below dir, relative, with forward slashes, sorted */
