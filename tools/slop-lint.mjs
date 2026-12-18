@@ -18,12 +18,27 @@ import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 
 // The word lists live in config/lexicons/slop.yaml, not in code.
-const LEX = YAML.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../config/lexicons/slop.yaml'), 'utf8'));
+// SLOP_LEXICON points at another file (the tests use it).
+const LEX = YAML.parse(readFileSync(process.env.SLOP_LEXICON || join(dirname(fileURLToPath(import.meta.url)), '../config/lexicons/slop.yaml'), 'utf8'));
 const BANNED = LEX.banned;
 // Vague abstractions that do no work. Flagged if density is high.
 const ABSTRACT = LEX.abstract;
 const FAILURE_MARKERS = LEX.failure_markers;
+const PROTECTED_NAMES = LEX.protected_names || [];
 
+// Text he is quoting, code, links and listed names are not his prose: phrase and word matching skips them.
+// Blanked with spaces of the same length (newlines kept), so offsets and line numbers hold.
+const blank = (m) => m.replace(/[^\n]/g, ' ');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function protect(text, names = PROTECTED_NAMES) {
+  let out = text
+    .replace(/"(?:(?!\n[ \t]*\n)[^"])*"/g, blank)
+    .replace(/\u201C(?:(?!\n[ \t]*\n)[^\u201D])*\u201D/g, blank)
+    .replace(/`[^`\n]*`/g, blank)
+    .replace(/https?:\/\/[^\s)>\]]+/g, blank);
+  for (const n of names) out = out.replace(new RegExp(esc(n), 'gi'), blank);
+  return out;
+}
 
 const sentences = (t) =>
   t.replace(/\n+/g, ' ')
@@ -40,6 +55,7 @@ function lint(path) {
     .filter(l => !l.startsWith('```'))
     .join('\n');
   const lower = body.toLowerCase();
+  const plower = protect(body).toLowerCase(); // phrase and word matching only
   const paras = body.split(/\n\s*\n/).map(p => p.trim())
                     .filter(p => p && !p.startsWith('#') && !p.startsWith('---'));
   const sents = sentences(body.replace(/^#.*$/gm, ''));
@@ -47,11 +63,11 @@ function lint(path) {
 
   // 1. Banned phrases
   for (const p of BANNED) {
-    let i = lower.indexOf(p);
+    let i = plower.indexOf(p);
     while (i !== -1) {
       const line = body.slice(0, i).split('\n').length;
       findings.push({ sev: 'HIGH', rule: 'banned-phrase', line, msg: `"${p}"` });
-      i = lower.indexOf(p, i + 1);
+      i = plower.indexOf(p, i + 1);
     }
   }
 
@@ -131,7 +147,7 @@ function lint(path) {
 
   // 7. Abstraction density
   let abs = 0;
-  for (const a of ABSTRACT) abs += (lower.match(new RegExp(`\\b${a}\\b`, 'g')) || []).length;
+  for (const a of ABSTRACT) abs += (plower.match(new RegExp(`\\b${a}\\b`, 'g')) || []).length;
   const total = words(body).length;
   const per1k = (abs / total) * 1000;
   if (per1k > 6) {
