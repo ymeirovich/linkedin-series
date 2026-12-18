@@ -494,3 +494,17 @@ rules:
     applies_to: [composition]
     check: narration-measured
     sources: [SER-A7 card 10 (2026-12-16), SER-A8 item 9 (2026-12-16), PIPELINE-T0d2 (the PIPELINE measure fields lufs, true_peak_dbtp, silences, reason)]
+
+  - id: R33
+    theme: The opener avoids its pattern's trap
+    condition: "a post names an opener from config/catalogues/openers.yaml and its first line falls into that pattern's trap, judged yes or no against rubrics/opener-trap.md; a post that names no opener has nothing to judge"
+    action: "report MED unless judge-record.json holds a passing entry for the current rubric; does not block; asked at the post review"
+    owner: yitzchak
+    review_by: 2027-03-10
+    version: 1
+    tier: listed
+    type: judged
+    level: MED
+    applies_to: [teaser]
+    rubric: rubrics/opener-trap.md
+    sources: [SER-A8 card 5 = A (2026-12-16; each opener's trap becomes a yes/no judged question), SER-T0g (2026-12-18)]
