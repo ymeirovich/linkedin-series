@@ -25,6 +25,8 @@ const BANNED = LEX.banned;
 const ABSTRACT = LEX.abstract;
 const FAILURE_MARKERS = LEX.failure_markers;
 const PROTECTED_NAMES = LEX.protected_names || [];
+const PACK_WORDS = LEX.pack_words || [];
+const PACK_STRUCTURES = LEX.pack_structures || [];
 
 // Text he is quoting, code, links and listed names are not his prose: phrase and word matching skips them.
 // Blanked with spaces of the same length (newlines kept), so offsets and line numbers hold.
@@ -37,6 +39,35 @@ function protect(text, names = PROTECTED_NAMES) {
     .replace(/`[^`\n]*`/g, blank)
     .replace(/https?:\/\/[^\s)>\]]+/g, blank);
   for (const n of names) out = out.replace(new RegExp(esc(n), 'gi'), blank);
+  return out;
+}
+
+// The linkedin-agent-skill pack's words and tells: flag only (LOW). A hit that overlaps one of the entry's
+// `exceptions` (literal text, any case) is not reported.
+function packFindings(prot) {
+  const text = prot.replace(/[\u2018\u2019]/g, "'"); // same length; the pack's phrases use straight apostrophes
+  const low = text.toLowerCase();
+  const lineAt = (i) => text.slice(0, i).split('\n').length;
+  const excused = (e, start, end) => (e.exceptions || []).some((x) => {
+    const xl = String(x).toLowerCase().replace(/[\u2018\u2019]/g, "'");
+    for (let j = low.indexOf(xl); xl && j !== -1; j = low.indexOf(xl, j + 1)) if (j < end && j + xl.length > start) return true;
+    return false;
+  });
+  const out = [];
+  for (const e of PACK_WORDS) {
+    const re = new RegExp(`(?<![\\w-])${esc(e.find)}(?![\\w-])`, 'giu');
+    for (const m of text.matchAll(re)) {
+      if (excused(e, m.index, m.index + m[0].length)) continue;
+      out.push({ sev: e.level || 'LOW', rule: 'pack-word', line: lineAt(m.index), msg: `"${e.find}" is on the pack's overused list. Try: ${e.hint}` });
+    }
+  }
+  for (const e of PACK_STRUCTURES) {
+    const flags = (e.flags || 'gimu').includes('g') ? e.flags || 'gimu' : `g${e.flags}`;
+    for (const m of text.matchAll(new RegExp(e.regex, flags))) {
+      if (!m[0].trim() || excused(e, m.index, m.index + m[0].length)) continue;
+      out.push({ sev: e.level || 'LOW', rule: 'pack-structure', line: lineAt(m.index), msg: `${e.name}. ${e.fix}` });
+    }
+  }
   return out;
 }
 
@@ -70,6 +101,8 @@ function lint(path) {
       i = plower.indexOf(p, i + 1);
     }
   }
+
+  findings.push(...packFindings(protect(body)));
 
   // 2. Tricolon density — three-item lists as a rhetorical default
   const tricolons = sents.filter(s =>

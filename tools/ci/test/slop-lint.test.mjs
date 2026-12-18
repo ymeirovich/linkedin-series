@@ -56,3 +56,31 @@ test('names listed under protected_names are skipped; the same words elsewhere a
   assert.deepEqual(phrase(lint('I teach at Empower Academy on Tuesdays.\n', lex)), []);
   assert.equal(phrase(lint('We empower people.\n', lex)).length, 1);
 });
+
+test('the pack\'s words and tells are LOW, name their line, and are never a banned-phrase HIGH', () => {
+  const ls = lint('Plain opener.\n\nWe leverage it. It\u2019s not just a tool, it\u2019s a plan \uD83D\uDE80\n');
+  const pack = ls.filter(l => /pack-/.test(l));
+  assert.equal(pack.length, 3);
+  assert.ok(pack.every(l => l.startsWith('  [LOW]')));
+  assert.match(pack[0], /pack-word:3 — "leverage" .* Try: use/);
+  assert.ok(pack.some(l => /pack-structure:3/.test(l)));
+  assert.ok(!ls.some(l => /banned-phrase/.test(l)));
+});
+
+test('a pack entry\'s exceptions clear a hit that overlaps them, and only that hit', () => {
+  assert.deepEqual(lint('The test harness is green.\n').filter(l => /pack-/.test(l)), []);
+  assert.deepEqual(lint('Unlock the account first.\n').filter(l => /pack-/.test(l)), []);
+  assert.equal(lint('We harness the data. The test harness is green.\n').filter(l => /pack-/.test(l)).length, 1);
+  assert.equal(lint('Unlock your potential.\n').filter(l => /pack-/.test(l)).length, 1);
+});
+
+test('the pack\'s entries do not fire on the published posts', () => {
+  for (const wk of ['wk-01', 'wk-02']) for (const f of ['linkedin-teaser.md', 'substack-post.md']) {
+    const r = spawnSync(process.execPath, [SCRIPT, fileURLToPath(new URL(`../../../published/${wk}/${f}`, import.meta.url))], { encoding: 'utf8' });
+    assert.doesNotMatch(r.stdout, /pack-(word|structure)/, `${wk}/${f}`);
+  }
+});
+
+test('pack words inside quotes, code and links are not flagged', () => {
+  assert.deepEqual(lint('He called it "robust and pivotal", `leverage()`, https://x.example/leverage.\n').filter(l => /pack-/.test(l)), []);
+});

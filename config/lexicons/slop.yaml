@@ -1,6 +1,10 @@
 # Word lists read by tools/slop-lint.mjs (R01). Matching is case-insensitive.
 # banned: HIGH, any occurrence. abstract: counted per 1,000 words. failure_markers: at least one expected in a long piece.
 # protected_names: names slop-lint never matches inside (blanked like quotes and code).
+# pack_words / pack_structures: adapted from Jakeschincariol/linkedin-agent-skill@add2c23 (li-human/slop.json, MIT; see NOTICE).
+# Flag only, LOW, never replaced. Each has exceptions: literal strings; a hit that overlaps one of them is not reported.
+# hint / fix: what the pack suggests. Structures are JS regexes run over the protected text.
+
 banned:
   - delve
   - tapestry
@@ -81,3 +85,569 @@ failure_markers:
   - i know it
   - gap
 protected_names: []
+pack_words:
+  - find: deep dive
+    hint: breakdown
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: leverage
+    hint: use
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: leveraging
+    hint: using
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: utilize
+    hint: use
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: utilizing
+    hint: using
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: harness
+    hint: use
+    family: verbs
+    level: LOW
+    exceptions:
+      - test harness
+      - test-harness
+  - find: embark on
+    hint: start
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: foster
+    hint: build
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: facilitate
+    hint: help
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: showcase
+    hint: show
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: unlock
+    hint: get
+    family: verbs
+    level: LOW
+    exceptions:
+      - unlock the account
+      - unlock account
+      - unlock a user
+      - unlock user
+      - account unlock
+  - find: elevate
+    hint: improve
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: streamline
+    hint: simplify
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: spearhead
+    hint: lead
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: underscore
+    hint: show
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: underscores
+    hint: shows
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: cultivate
+    hint: build
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: amplify
+    hint: boost
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: curate
+    hint: pick
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: curated
+    hint: picked
+    family: verbs
+    level: LOW
+    exceptions: []
+  - find: robust
+    hint: solid
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: pivotal
+    hint: key
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: crucial
+    hint: important
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: vital
+    hint: important
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: comprehensive
+    hint: complete
+    family: adjectives
+    level: LOW
+    exceptions:
+      - engaging, comprehensive and coherent
+  - find: game-changing
+    hint: big
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: groundbreaking
+    hint: new
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: unparalleled
+    hint: unmatched
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: invaluable
+    hint: useful
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: meticulous
+    hint: careful
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: meticulously
+    hint: carefully
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: myriad of
+    hint: many
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: myriad
+    hint: many
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: multifaceted
+    hint: complicated
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: holistic
+    hint: whole
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: bespoke
+    hint: custom
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: innovative
+    hint: new
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: profound
+    hint: big
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: remarkable
+    hint: notable
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: compelling
+    hint: convincing
+    family: adjectives
+    level: LOW
+    exceptions: []
+  - find: realm
+    hint: world
+    family: nouns
+    level: LOW
+    exceptions:
+      - kerberos realm
+      - authentication realm
+      - realm name
+  - find: landscape
+    hint: market
+    family: nouns
+    level: LOW
+    exceptions:
+      - landscape orientation
+      - landscape mode
+  - find: journey
+    hint: process
+    family: nouns
+    level: LOW
+    exceptions:
+      - learner journey
+      - user journey
+      - customer journey
+      - journey map
+  - find: testament to
+    hint: proof of
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: cornerstone
+    hint: base
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: beacon
+    hint: signal
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: paradigm
+    hint: model
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: synergy
+    hint: overlap
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: ecosystem
+    hint: system
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: treasure trove
+    hint: pile
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: plethora of
+    hint: lots of
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: plethora
+    hint: lots
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: arsenal
+    hint: set
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: north star
+    hint: goal
+    family: nouns
+    level: LOW
+    exceptions: []
+  - find: moreover
+    hint: also
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: furthermore
+    hint: also
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: additionally
+    hint: also
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: nevertheless
+    hint: still
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: consequently
+    hint: so
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: thus
+    hint: so
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: hence
+    hint: so
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: notably
+    hint: say it plainly or cut it
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: importantly
+    hint: say it plainly or cut it
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: ultimately
+    hint: in the end
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: in essence
+    hint: basically
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: when it comes to
+    hint: with
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: in order to
+    hint: to
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: a wide range of
+    hint: many
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: in the ever-changing world of
+    hint: in
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: let's face it
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: picture this
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: imagine a world where
+    hint: imagine if
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: it's no secret that
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: we've all been there
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: let that sink in
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: the choice is yours
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: food for thought
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: the future is here
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: what are your thoughts?
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: drop a comment below
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: needle-moving
+    hint: useful
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: move the needle
+    hint: make a difference
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: had the opportunity to
+    hint: got to
+    family: connectives
+    level: LOW
+    exceptions: []
+  - find: i am excited to announce
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: i'm thrilled to share
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: i am humbled to
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: without further ado
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: buckle up
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: the harsh truth is
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: spoiler alert
+    hint: say it plainly or cut it
+    family: openers
+    level: LOW
+    exceptions: []
+  - find: read that again
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: you're welcome
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: save this for later
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+  - find: who's with me
+    hint: say it plainly or cut it
+    family: closers
+    level: LOW
+    exceptions: []
+pack_structures:
+  - id: not-just
+    name: "\"It's not just X, it's Y\""
+    regex: \bit'?s not (?:just|only) [^.!?\n]{2,60}[,.] it'?s\b
+    flags: gimu
+    fix: Say the one thing you actually mean. Delete the setup half.
+    level: LOW
+    exceptions: []
+  - id: not-only
+    name: '"Not only X but also Y"'
+    regex: \bnot only\b[^.!?\n]{2,80}\bbut also\b
+    flags: gimu
+    fix: Split into two sentences, or drop the weaker half.
+    level: LOW
+    exceptions: []
+  - id: isnt-about
+    name: "\"It isn't about X. It's about Y.\""
+    regex: \b(?:this|it) is(?:n'?t| not) about [^.!?\n]{2,60}[.!] it'?s about\b
+    flags: gimu
+    fix: Lead with Y. The reversal is the tell.
+    level: LOW
+    exceptions: []
+  - id: the-result
+    name: One-word rhetorical question line
+    regex: ^\s*(?:the result|the best part|the kicker|the catch)\?\s*$
+    flags: gimu
+    fix: Answer it inline instead of staging a reveal.
+    level: LOW
+    exceptions: []
+  - id: heres-what
+    name: "\"Here's what I learned\""
+    regex: \bhere'?s what (?:i|we) learned\b
+    flags: gimu
+    fix: State the lesson. Skip the announcement.
+    level: LOW
+    exceptions: []
+  - id: triad
+    name: Rule-of-three triad
+    regex: \b\w+, \w+, and \w+\.
+    flags: gimu
+    fix: Two items or four. Three is the model's default rhythm.
+    level: LOW
+    exceptions: []
+  - id: rocket
+    name: Rocket / fire / bulb / sparkle / dart emoji
+    regex: "[\\u{1F680}\\u{1F525}\\u{1F4A1}\\u2728\\u{1F3AF}]"
+    flags: gimu
+    fix: One emoji max, and not one of these five.
+    level: LOW
+    exceptions: []
+  - id: hashtag-wall
+    name: Hashtag wall (5+)
+    regex: (?:#\w+[ \t]*){5,}
+    flags: gimu
+    fix: Three hashtags. LinkedIn stopped rewarding the wall.
+    level: LOW
+    exceptions: []
+  - id: as-an-ai
+    name: Model self-reference
+    regex: \bas an ai\b|\bas a language model\b
+    flags: gimu
+    fix: Delete the sentence.
+    level: LOW
+    exceptions: []
+  - id: in-summary
+    name: Essay-closer opener
+    regex: ^\s*(?:in summary|to summarize|in conclusion)\b
+    flags: gimu
+    fix: A post does not need a conclusion paragraph.
+    level: LOW
+    exceptions: []
+  - id: engagement-bait
+    name: Reflex engagement bait
+    regex: \b(?:agree\?|thoughts\?|who else\b|am i wrong\?)\s*$
+    flags: gimu
+    fix: Ask a question only you could ask, about the specific thing above it.
+    level: LOW
+    exceptions: []
