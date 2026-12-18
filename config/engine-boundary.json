@@ -34,6 +34,7 @@
       "tools/ci/checks/teaser-length.mjs",
       "tools/ci/checks/teaser-line1.mjs",
       "tools/ci/checks/teaser-link.mjs",
+      "tools/ci/checks/teaser-paragraphs.mjs",
       "tools/ci/checks/timing-generated.mjs",
       "tools/ci/checks/type-size.mjs",
       "tools/ci/judge-record.mjs",

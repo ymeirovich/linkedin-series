@@ -93,3 +93,4 @@ Branch per post or change (`post/wk-06`, `fix/closing-card`), pull request, CI p
 Hooks in `.githooks/` (enable once per clone: `git config core.hooksPath .githooks`): credential scan and 1 MiB cap,
 leak check, 72-character subject, and the leak check plus tests before every push.
 CI rules R27 (no invisible characters; `npm run fix:invisible -- <file>` removes them, the one automatic text fix) and R28 (the post's first line is ≤ 140 characters and has a number).
+CI rule R29 flags a post paragraph over 5 sentences or 282 characters (the largest in wk-01 and wk-02; limits in `config/series.json`).

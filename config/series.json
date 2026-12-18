@@ -19,5 +19,6 @@
     "published"
   ],
   "postTypes": ["proof", "opinion", "teach", "story"],
-  "linkPlacements": ["post-end", "first-comment", "none"]
+  "linkPlacements": ["post-end", "first-comment", "none"],
+  "teaserParagraph": { "maxSentences": 5, "maxChars": 282 }
 }

@@ -236,6 +236,13 @@ export const SPECS = {
     pass: { 'linkedin-teaser.md': teaser('We checked 12 posts and found 3 hidden characters.\n\nThe rest of the post follows here.') },
     fail: { 'linkedin-teaser.md': teaser(`${words(25)} 12\n\nThe rest of the post follows here.`), 'fixture.json': { expect: 'first line is' } },
   },
+  R29: {
+    pass: { 'linkedin-teaser.md': teaser('We checked 12 posts.\n\nThree had a long paragraph. Two had a wall of text. The rest were fine.\n\nRead how: [SUBSTACK LINK]') },
+    fail: {
+      'linkedin-teaser.md': teaser('We checked 12 posts.\n\nOne. Two. Three. Four. Five. Six. Seven sentences? Yes.\n\nRead how: [SUBSTACK LINK]'),
+      'fixture.json': { expect: 'paragraph starting "One. Two. Three. Four. Five.…" has 8 sentences (limit 5)' },
+    },
+  },
 };
 
 /** @param {string} dir @returns {string[]} file paths below dir, relative, with forward slashes, sorted */

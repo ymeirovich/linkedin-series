@@ -12,6 +12,7 @@
     {"file": "config/metrics.json", "reason": "results module settings (SER-M1a): metric definitions, not setup answers"},
     {"file": "config/analytics-exports.json", "reason": "results module settings (SER-M1b): how LinkedIn's export file is read"},
     {"file": "config/artifact-kinds.json", "reason": "checker settings (SER-T0d1): where each artifact file is found"},
-    {"file": "config/formats/*.json", "key": "format", "reason": "equals the file name"}
+    {"file": "config/formats/*.json", "key": "format", "reason": "equals the file name"},
+    {"file": "config/series.json", "key": "teaserParagraph", "reason": "checker limits measured from the published posts (SER-T0f2a), not setup answers"}
   ]
 }
