@@ -1,0 +1,8 @@
+{
+  "lufs": -24.3,
+  "true_peak_dbtp": -2.4,
+  "silences": [],
+  "pass": false,
+  "reason": "LUFS -24.3 is not within ±1 of -16",
+  "wav_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

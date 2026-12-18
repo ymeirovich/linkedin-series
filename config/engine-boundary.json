@@ -27,6 +27,7 @@
       "tools/ci/checks/dim-tokens.mjs",
       "tools/ci/checks/evidence-numbers.mjs",
       "tools/ci/checks/linkedin-only-post.mjs",
+      "tools/ci/checks/narration-measured.mjs",
       "tools/ci/checks/no-hashtags.mjs",
       "tools/ci/checks/personal-tokens.mjs",
       "tools/ci/checks/punctuation.mjs",

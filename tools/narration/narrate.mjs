@@ -4,6 +4,7 @@
 // Usage:   node tools/narration/narrate.mjs <composition dir> [--measure-only]      (npm run narrate -- <dir>)
 //          <dir>/narration/sentences.json: { voice?, speed?, ...any key of config/narration.json, sentences: [{id, scene, text, say?, beats?: [phrase]}] }
 // Output:  <dir>/narration.wav, <dir>/timing.js (window.<timingGlobal> = {total, voice, scenes, beats, cues}), data-duration in <dir>/index.html,
+//          <dir>/narration.measure.json (the measure result plus wav_sha256; CI rule R32 reads it, the audio stays out of git),
 //          and one line on stdout: NARRATION PASS|FAIL total <s>s · <n> sentences · <c> cues · LUFS <x> · TP <y> · silences <k>[ · <reason>]
 //          Exit 0 pass, 1 measure failed, 2 error (the reason goes to stderr as NARRATION ERROR <reason>).
 // Seams:   settings in config/narration.json (a post's sentences.json overrides); one measure() result; exit 0/1/2; imports node built-ins only.
@@ -206,6 +207,12 @@ function cuesIn(dir, settings) {
   return (window[settings.timingGlobal]?.cues || []).length;
 }
 
+/** The measure record CI reads: the measure result plus the hash of the audio it was taken from. @param {string} dir @param {Measure} m */
+function writeMeasureRecord(dir, m) {
+  const wav_sha256 = createHash('sha256').update(readFileSync(join(dir, 'narration.wav'))).digest('hex');
+  writeFileSync(join(dir, 'narration.measure.json'), JSON.stringify({ ...m, wav_sha256 }, null, 2) + '\n');
+}
+
 /** @param {string} dir @param {{measureOnly?: boolean}} [opts] @returns {{line: string, code: number, ttsCalls: number, measure: Measure, layout: Layout|null}} */
 export function run(dir, opts = {}) {
   const { sentences, settings } = readComposition(dir);
@@ -218,6 +225,7 @@ export function run(dir, opts = {}) {
   }
   const wav = join(dir, 'narration.wav');
   const m = measure(wav, settings);
+  writeMeasureRecord(dir, m);
   const total = lay ? lay.total : duration(wav);
   const cues = lay ? lay.cues.length : cuesIn(dir, settings);
   const line = `NARRATION ${m.pass ? 'PASS' : 'FAIL'} total ${total.toFixed(2)}s · ${sentences.length} sentences · ${cues} cues · LUFS ${m.lufs} · TP ${m.true_peak_dbtp} · silences ${m.silences.length}${m.pass ? '' : ` · ${m.reason}`}`;
