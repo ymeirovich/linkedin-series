@@ -71,6 +71,17 @@ test('judgeRecord passes a fresh record and catches stale or failed ones', () =>
   assert.equal(bad.length, 3);
 });
 
+test('judgeRecord: a hyperframes record needs a passing hyperframes check; a custom record or one with no renderer field is judged as before', () => {
+  const P = { minSec: 30, maxSec: 120 };
+  const base = { video: 'v.mp4', sha256: 'a', durationSec: 62, compositionSha256: 'h' };
+  const ok = { frame0NotBlank: true, hasAudio: true };
+  assert.deepEqual(judgeRecord({ ...base, renderer: 'hyperframes', hyperframesPin: '1', checks: { ...ok, hyperframesCheck: true } }, 'h', P), []);
+  assert.deepEqual(judgeRecord({ ...base, renderer: 'hyperframes', checks: { ...ok, hyperframesCheck: false } }, 'h', P), ['hyperframes check did not pass for this render']);
+  assert.deepEqual(judgeRecord({ ...base, renderer: 'hyperframes', checks: ok }, 'h', P), ['hyperframes check did not pass for this render']);
+  assert.deepEqual(judgeRecord({ ...base, renderer: 'custom', checks: ok }, 'h', P), []);
+  assert.deepEqual(judgeRecord({ ...base, checks: ok }, 'h', P), [], 'a record written before the gate has no renderer field');
+});
+
 test('greyStdDev is near zero for a flat frame and high for text on ink', () => {
   assert.equal(greyStdDev(Buffer.alloc(100, 16)), 0);
   const card = Buffer.alloc(100, 16); card.fill(240, 40, 60);

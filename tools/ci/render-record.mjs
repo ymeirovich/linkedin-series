@@ -2,12 +2,14 @@
 // Purpose: after a render, measure the video and write render-record.json beside its composition, so CI can verify a
 //          video that is not in git: file hash, duration, audio, frame 0 and last frame not blank, composition hash.
 // Usage: node tools/ci/render-record.mjs --post <slug> --video <path to mp4>   (needs ffmpeg and ffprobe on PATH)
-// Output: <animation dir>/render-record.json; one summary line.
+//         For a hyperframes post (config/video.json) it also records the renderer, the pin and whether hyperframes-check.json shows a pass.
+// Output: <animation dir>/render-record.json; one summary line. Exit 0 all checks pass, 1 a check failed (the record is still written), 2 error.
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compositionHash, loadPosts, sha256File } from './lib.mjs';
+import { loadVideoConfig, readCheckPass } from '../video/run.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -30,19 +32,37 @@ function frameStd(video, seek) {
   return greyStdDev(buf);
 }
 
-function arg(/** @type {string} */ name) {
-  const i = process.argv.indexOf(name);
-  return i === -1 ? null : process.argv[i + 1];
+/** The renderer, the pin and, for a hyperframes post only, the check result. A custom post gets neither check field.
+ *  @param {string} root @param {string} slug @param {string} anim the post's animation folder
+ *  @returns {{renderer: string, hyperframesPin: string, hyperframesCheckSha256?: string, checks: Record<string, boolean>}} */
+export function rendererFields(root, slug, anim) {
+  const cfg = loadVideoConfig(root);
+  const renderer = cfg.renderers[slug] || cfg.defaultRenderer;
+  if (renderer !== 'hyperframes') return { renderer, hyperframesPin: cfg.hyperframesVersion, checks: {} };
+  const file = join(anim, 'hyperframes-check.json');
+  const have = existsSync(file);
+  return {
+    renderer, hyperframesPin: cfg.hyperframesVersion,
+    ...(have ? { hyperframesCheckSha256: sha256File(file) } : {}),
+    checks: { hyperframesCheck: have && readCheckPass(file) === true },
+  };
 }
 
-function main() {
+/** Exit code for a record's checks: 1 when any is not true, else 0. @param {Record<string, boolean>} checks */
+export const exitFor = checks => (Object.values(checks).every(v => v === true) ? 0 : 1);
+
+/** @param {string[]} argv @param {string} root @returns {{code: number, line: string}} */
+export function recordVideo(argv, root) {
+  const arg = (/** @type {string} */ name) => { const i = argv.indexOf(name); return i === -1 ? null : argv[i + 1]; };
   const slug = arg('--post');
   const video = arg('--video');
-  if (!slug || !video) { console.log('usage: node tools/ci/render-record.mjs --post <slug> --video <mp4>'); process.exit(2); }
-  if (!existsSync(video)) { console.log(`video not found: ${video}`); process.exit(2); }
-  const post = loadPosts(ROOT).find(p => p.slug === slug);
-  if (!post || !post.animation) { console.log(`no post "${slug}" with an animation dir in config/posts.json`); process.exit(2); }
-  const anim = join(ROOT, post.animation);
+  if (!slug || !video) return { code: 2, line: 'usage: node tools/ci/render-record.mjs --post <slug> --video <mp4>' };
+  if (!existsSync(video)) return { code: 2, line: `video not found: ${video}` };
+  const post = loadPosts(root).find(p => p.slug === slug);
+  if (!post || !post.animation) return { code: 2, line: `no post "${slug}" with an animation dir in config/posts.json` };
+  const anim = join(root, post.animation);
+  /** @type {ReturnType<typeof rendererFields>} */ let rf;
+  try { rf = rendererFields(root, slug, anim); } catch (e) { return { code: 2, line: `config/video.json: ${/** @type {Error} */ (e).message}` }; }
 
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', video], { encoding: 'utf8' }));
   const durationSec = Math.round(Number(probe.format.duration) * 100) / 100;
@@ -50,6 +70,7 @@ function main() {
   const frame0 = frameStd(video, []);
   const last = frameStd(video, ['-sseof', '-0.5']);
 
+  const { checks: renderChecks, ...renderFields } = rf;
   const rec = {
     video: basename(video),
     sha256: sha256File(video),
@@ -57,12 +78,17 @@ function main() {
     durationSec,
     compositionSha256: compositionHash(anim),
     recordedAt: new Date().toISOString(),
+    ...renderFields,
     measures: { frame0GreyStdDev: Math.round(frame0 * 10) / 10, lastFrameGreyStdDev: Math.round(last * 10) / 10 },
-    checks: { frame0NotBlank: frame0 > 3, lastFrameNotBlank: last > 3, hasAudio },
+    checks: { frame0NotBlank: frame0 > 3, lastFrameNotBlank: last > 3, hasAudio, ...renderChecks },
   };
   writeFileSync(join(anim, 'render-record.json'), `${JSON.stringify(rec, null, 2)}\n`);
   const failedChecks = Object.entries(rec.checks).filter(([, v]) => !v).map(([k]) => k);
-  console.log(`${post.animation}/render-record.json · ${durationSec}s · ${failedChecks.length ? `FAILED: ${failedChecks.join(', ')}` : 'all render checks pass'}`);
+  return { code: exitFor(rec.checks), line: `${post.animation}/render-record.json · ${durationSec}s · ${failedChecks.length ? `FAILED: ${failedChecks.join(', ')}` : 'all render checks pass'}` };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const r = recordVideo(process.argv.slice(2), ROOT);
+  console.log(r.line);
+  process.exit(r.code);
+}

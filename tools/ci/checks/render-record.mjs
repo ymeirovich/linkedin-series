@@ -1,6 +1,7 @@
 // @ts-check
 // Purpose: R17 — the rendered video was verified (frame 0 and last frame are not blank, audio present, duration in range)
-//          and was rendered from the composition as it is now (composition hash matches).
+//          and was rendered from the composition as it is now (composition hash matches), and a hyperframes post's
+//          record shows a passing `hyperframes check`. A record with no `renderer` field predates that gate and is judged as before.
 // Usage: loaded by tools/ci/run.mjs. The record is written by tools/ci/render-record.mjs after a render.
 // Output: Finding[].
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ export function judgeRecord(rec, currentHash, p) {
   for (const k of ['video', 'sha256', 'durationSec', 'compositionSha256', 'checks']) if (rec[k] === undefined) out.push(`record has no ${k}`);
   if (out.length) return out;
   if (currentHash && rec.compositionSha256 !== currentHash) out.push('composition changed since this render: render again');
-  for (const [k, v] of Object.entries(rec.checks)) if (v !== true) out.push(`render check failed: ${k}`);
+  if (rec.renderer === 'hyperframes' && rec.checks.hyperframesCheck !== true) out.push('hyperframes check did not pass for this render');
+  for (const [k, v] of Object.entries(rec.checks)) if (v !== true && k !== 'hyperframesCheck') out.push(`render check failed: ${k}`);
   if (rec.durationSec < p.minSec || rec.durationSec > p.maxSec) out.push(`duration ${rec.durationSec}s outside ${p.minSec}-${p.maxSec}s`);
   return out;
 }

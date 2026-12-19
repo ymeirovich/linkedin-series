@@ -259,11 +259,11 @@ rules:
 
   - id: R17
     theme: Rendered video is verified against the current composition
-    condition: "render-record.json is missing, its composition hash differs from the current composition, frame 0 or the last frame is blank, audio is missing, or duration is outside params.minSec-params.maxSec"
+    condition: "render-record.json is missing, its composition hash differs from the current composition, frame 0 or the last frame is blank, audio is missing, or duration is outside params.minSec-params.maxSec, or, for a hyperframes post, the record has no passing hyperframes check"
     action: "report HIGH; blocks a post marked ready or scheduled"
     owner: yitzchak
     review_by: 2027-03-10
-    version: 1
+    version: 2
     fixtures: {pass: tools/ci/fixtures/R17/pass, fail: tools/ci/fixtures/R17/fail}
     tier: auto
     type: render
