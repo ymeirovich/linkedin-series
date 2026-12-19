@@ -8,7 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { layout, measure, loadSettings, NarrationError } from '../../narration/narrate.mjs';
+import { readFileSync } from 'node:fs';
+import { layout, measure, loadSettings, hyperframesSpec, NarrationError } from '../../narration/narrate.mjs';
 
 const settings = loadSettings({});
 const S = { ...settings, leadIn: 1, tail: 2, gapSentence: 0.25, gapScene: 0.75, captionMaxChars: 20 };
@@ -29,6 +30,13 @@ test('defaults come from config/narration.json and a post overrides them', () =>
   assert.equal(settings.timingGlobal, 'PVM');
   assert.equal(loadSettings({ voice: 'x', unknown: 1 }).voice, 'x');
   assert.equal('unknown' in loadSettings({ unknown: 1 }), false);
+});
+
+test('the TTS call is pinned to the HyperFrames version in config/video.json', () => {
+  const pin = JSON.parse(readFileSync(new URL('../../../config/video.json', import.meta.url), 'utf8')).hyperframesVersion;
+  assert.match(pin, /^\d+\.\d+\.\d+$/);
+  assert.equal(hyperframesSpec(), `hyperframes@${pin}`);
+  assert.match(readFileSync(new URL('../../narration/narrate.mjs', import.meta.url), 'utf8'), /\['-y', hyperframesSpec\(\), 'tts'/);
 });
 
 test('layout: one clock, a scene gap, the tail, scene boundaries', () => {

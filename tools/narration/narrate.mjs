@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 
 const CONFIG_PATH = fileURLToPath(new URL('../../config/narration.json', import.meta.url));
+const VIDEO_CONFIG_PATH = fileURLToPath(new URL('../../config/video.json', import.meta.url));
 const TTS_RATE = 24000; // Kokoro's native rate; cached clips and gaps are joined at this rate, then resampled to settings.sampleRate
 const SILENCE_NOISE_DB = -40;
 
@@ -25,6 +26,13 @@ const SILENCE_NOISE_DB = -40;
 /** @typedef {{start: number, end: number, text: string}} Cue */
 /** @typedef {{total: number, scenes: Record<string, {start: number, end: number}>, beats: Record<string, number>, cues: Cue[]}} Layout */
 /** @typedef {{lufs: number, true_peak_dbtp: number, silences: {start: number, end: number}[], pass: boolean, reason: string}} Measure */
+
+/** The pinned HyperFrames package, `hyperframes@<version>` from config/video.json, so a render can be reproduced. @returns {string} */
+export function hyperframesSpec() {
+  const { hyperframesVersion } = JSON.parse(readFileSync(VIDEO_CONFIG_PATH, 'utf8'));
+  if (typeof hyperframesVersion !== 'string' || !hyperframesVersion) throw new NarrationError('config/video.json has no hyperframesVersion');
+  return `hyperframes@${hyperframesVersion}`;
+}
 
 /** An input problem the caller can fix; the shell turns it into exit 2. */
 export class NarrationError extends Error {}
@@ -160,7 +168,7 @@ function ensureClips(dir, sentences, settings) {
     const f = join(dir, 'narration', `${s.id}_${h}.wav`);
     if (!existsSync(f)) {
       ttsCalls++;
-      execFileSync('npx', ['-y', 'hyperframes', 'tts', say, '-v', settings.voice, '-s', String(settings.speed), '-o', f, '--json'],
+      execFileSync('npx', ['-y', hyperframesSpec(), 'tts', say, '-v', settings.voice, '-s', String(settings.speed), '-o', f, '--json'],
         { env: { ...process.env, HYPERFRAMES_PYTHON: py }, stdio: ['ignore', 'pipe', 'pipe'] });
       // one PCM format so the concat demuxer can join clips and silences
       execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', f, '-ar', String(TTS_RATE), '-ac', '1', '-c:a', 'pcm_s16le', f + '.tmp.wav']);
