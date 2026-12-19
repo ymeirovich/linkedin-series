@@ -2,5 +2,5 @@
   "hyperframesVersion": "0.10.51",
   "fps": 30,
   "defaultRenderer": "hyperframes",
-  "renderers": { "wk-05": "custom" }
+  "renderers": {}
 }
