@@ -1,40 +1,45 @@
 // @ts-check
-// Purpose: one command for a post's video: narrate, cards, figures, render, record, in that order, each a child process.
+// Purpose: one command for a post's video: narrate, cards, figures, check, render, record, in that order, each a child process.
 //          It calls the existing tools; it copies none of their code. HyperFrames is pinned in config/video.json.
 // Usage:   node tools/video/run.mjs --post <slug> [--from <step>] [--only <step>] [--dry-run] [--force]     (npm run video -- ...)
-//          steps: narrate, cards, figures, render, record
+//          steps: narrate, cards, figures, check (hyperframes posts only), render, record
 // Output:  <animation dir>/video-run.json (pin, renderer, per step: argv, exit, seconds, input hash, skipped) and one line:
 //          VIDEO PASS <slug> <s>s  |  VIDEO FAIL <slug> at <step>: <reason>
 //          Exit 0 pass, 1 a step failed (it exited 1), 2 error (a step exited 2 or did not run, or the post or folder is missing).
 //          A step whose input hash matches its last passing run is skipped (--force reruns). --dry-run prints each argv and writes nothing.
 // Seams:   the process runner is a function argument, so tests stub every command; exit 0/1/2; one summary line; node built-ins and tools/ci/lib.mjs only.
+// Gate:    a hyperframes post renders only when `hyperframes check --json --at-transitions --budget 8m` passed on the composition as it is now
+//          (exit 0 and ok:true in <dir>/hyperframes-check.json, same input hash as the render); else VIDEO FAIL at render, exit 1. custom posts have no check.
 // Renderers: "hyperframes" = npx -y hyperframes@<pin> render; "custom" = the post's render.mjs (JPEG frames/), then one ffmpeg encode with narration.wav.
 //          config/video.json names which post uses which. Figures: `node build.mjs` in each <dir>/figures/*/ (its *.html output is not an input).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPosts, sha256File } from '../ci/lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const STEPS = ['narrate', 'cards', 'figures', 'render', 'record'];
+export const STEPS = ['narrate', 'cards', 'figures', 'check', 'render', 'record'];
 const RECORD = 'video-run.json';
 /** Outputs and tool state: never an input of the composition hash. */
-const OUTPUT_DIRS = new Set(['renders', 'frames', 'node_modules', '.git']);
-const OUTPUT_FILES = new Set([RECORD, 'render-record.json']);
+const CHECK = 'hyperframes-check.json';
+const OUTPUT_DIRS = new Set(['renders', 'frames', 'node_modules', '.git', '.hyperframes']);
+const OUTPUT_FILES = new Set([RECORD, CHECK, 'render-record.json']);
 
 /** @typedef {{status: number|null, error?: string}} ProcResult */
-/** @typedef {(argv: string[], opts: {cwd: string}) => ProcResult} ProcRunner */
-/** @typedef {{step: string, name: string, argv: string[], cwd: string, hash: () => string, out?: string}} Plan  hash is read when the step starts, so it sees what earlier steps wrote; out must exist for a skip */
+/** @typedef {(argv: string[], opts: {cwd: string, stdout?: string}) => ProcResult} ProcRunner  stdout: a file the child's stdout is written to (stderr still passes through) */
+/** @typedef {{step: string, name: string, argv: string[], cwd: string, hash: () => string, out?: string, stdout?: string}} Plan  hash is read when the step starts, so it sees what earlier steps wrote; out must exist for a skip */
 /** @typedef {{step: string, name: string, argv: string[], exit: number, seconds: number, hash: string, skipped: boolean}} StepRecord */
 
 /** A problem with the request (no post, no folder, bad flag); the shell turns it into exit 2. */
 export class VideoError extends Error {}
 
 /** The default runner: the child's output goes straight through. @type {ProcRunner} */
-export const spawnRunner = (argv, { cwd }) => {
-  const r = spawnSync(argv[0], argv.slice(1), { cwd, stdio: 'inherit' });
+export const spawnRunner = (argv, { cwd, stdout }) => {
+  const fd = stdout ? openSync(stdout, 'w') : null;
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, stdio: ['inherit', fd ?? 'inherit', 'inherit'] });
+  if (fd !== null) closeSync(fd);
   return { status: r.status, error: r.error ? r.error.message : r.signal ? `signal ${r.signal}` : undefined };
 };
 
@@ -112,6 +117,8 @@ export function planSteps(root, slug) {
   }
   const renderHash = () => hashOf(filesUnder(dir), [renderer, String(fps), pinLabel], dir);
   if (renderer === 'hyperframes') {
+    add('check', 'check', ['npx', '-y', pinLabel, 'check', dir, '--json', '--at-transitions', '--budget', '8m'], root, renderHash, join(dir, CHECK));
+    plan[plan.length - 1].stdout = join(dir, CHECK);
     add('render', 'render', ['npx', '-y', pinLabel, 'render', dir, '-o', mp4, '--fps', String(fps)], root, renderHash, mp4);
   } else {
     add('render', 'render/frames', ['node', 'render.mjs'], dir, renderHash, join(dir, 'frames', 'f00000.jpg'));
@@ -121,6 +128,11 @@ export function planSteps(root, slug) {
   add('record', 'record', ['node', 'tools/ci/render-record.mjs', '--post', slug, '--video', mp4], root,
     () => (existsSync(mp4) ? sha256File(mp4) : 'no-video'), join(dir, 'render-record.json'));
   return { dir, renderer, pin, fps, mp4, plan };
+}
+
+/** Does hyperframes-check.json show a pass: the JSON parses and says ok: true. null when it is missing or unreadable. @param {string} file @returns {boolean|null} */
+export function readCheckPass(file) {
+  try { const j = JSON.parse(readFileSync(file, 'utf8')); return j && typeof j === 'object' ? j.ok === true : null; } catch { return null; }
 }
 
 /** @param {string} dir @returns {{steps: StepRecord[]}|null} */
@@ -153,6 +165,11 @@ export function runVideo(argv, io = {}) {
     const { dir, renderer, pin, fps, plan } = planSteps(root, slug);
     const prior = readRecord(dir);
     const selected = plan.filter(p => (only ? p.step === only : from ? STEPS.indexOf(p.step) >= STEPS.indexOf(from) : true));
+    // A render needs its composition: index.html for hyperframes, render.mjs for custom. Checked at setup, before any step runs.
+    if (selected.some(p => p.step === 'render' || p.step === 'check')) {
+      const need = renderer === 'hyperframes' ? 'index.html' : 'render.mjs';
+      if (!existsSync(join(dir, need))) throw new VideoError(`no composition: ${relative(root, join(dir, need))} not found (${renderer} post)`);
+    }
     const lastPass = (/** @type {Plan} */ p, /** @type {string} */ hash) =>
       prior?.steps.find(r => r.name === p.name && r.exit === 0 && r.hash === hash && (!p.out || existsSync(p.out)));
 
@@ -170,15 +187,24 @@ export function runVideo(argv, io = {}) {
     mkdirSync(join(dir, 'renders'), { recursive: true });
     for (const p of selected) {
       const hash = p.hash();
+      if (p.step === 'render' && renderer === 'hyperframes') { // the gate: only a passing check on this exact composition lets a render run
+        const c = records.get('check');
+        if (!(c && c.exit === 0 && c.hash === hash && readCheckPass(join(dir, CHECK)) === true)) return { code: 1, line: `VIDEO FAIL ${slug} at render: no passing check for this composition` };
+      }
       if (!force && lastPass(p, hash)) { records.set(p.name, { step: p.step, name: p.name, argv: p.argv, exit: 0, seconds: 0, hash, skipped: true }); continue; }
       const s0 = now();
-      const r = run(p.argv, { cwd: p.cwd });
+      const r = run(p.argv, p.stdout ? { cwd: p.cwd, stdout: p.stdout } : { cwd: p.cwd });
       const seconds = Math.round((now() - s0)) / 1000;
-      const exit = r.status === null ? 2 : r.status;
+      let exit = r.status === null ? 2 : r.status;
+      let verdict = '';
+      if (p.step === 'check' && exit === 0) { // exit 0 alone is not a pass: the JSON must say so too, and a missing one is an error
+        const ok = readCheckPass(join(dir, CHECK));
+        if (ok !== true) { exit = ok === null ? 2 : 1; verdict = ok === null ? `${CHECK} missing or not JSON` : `${CHECK} says ok: false`; }
+      }
       records.set(p.name, { step: p.step, name: p.name, argv: p.argv, exit, seconds, hash, skipped: false });
       save();
       if (exit !== 0) {
-        const why = r.error ? r.error : `exited ${exit}`;
+        const why = r.error ? r.error : verdict || `exited ${exit}`;
         return { code: exit === 1 ? 1 : 2, line: `VIDEO FAIL ${slug} at ${p.step}: ${why}${exit === 1 || exit === 2 ? '' : ' (not a 0/1/2 exit)'}` };
       }
     }
