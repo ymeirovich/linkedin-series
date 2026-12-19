@@ -11,6 +11,7 @@
     "fixtures": "node tools/ci/build-fixtures.mjs",
     "ready": "node tools/readiness/readiness.mjs",
     "narrate": "node tools/narration/narrate.mjs",
+    "video": "node tools/video/run.mjs",
     "fix:invisible": "node tools/ci/checks/invisible-chars.mjs --fix"
   },
   "dependencies": {
