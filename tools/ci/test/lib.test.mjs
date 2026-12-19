@@ -69,6 +69,18 @@ test('compositionHash changes when a scene changes and ignores vendor and render
   assert.notEqual(compositionHash(dir), h1);
 });
 
+test('compositionHash ignores what the video runner writes (video-run.json, hyperframes-check.json), so a record stays valid after the run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'comp-'));
+  writeFileSync(join(dir, 'index.html'), '<div id="caption"></div>');
+  const h1 = compositionHash(dir);
+  writeFileSync(join(dir, 'render-record.json'), '{}');
+  writeFileSync(join(dir, 'video-run.json'), '{"steps":[]}');
+  writeFileSync(join(dir, 'hyperframes-check.json'), '{"ok":true}');
+  assert.equal(compositionHash(dir), h1);
+  writeFileSync(join(dir, 'video-run.json'), '{"steps":[1]}');
+  assert.equal(compositionHash(dir), h1);
+});
+
 const SERIES = { enforcedStatuses: ['ready', 'scheduled', 'published'] };
 const WAIVERS = [{ slug: 'wk-01', reason: 'older than the rules', review_by: '2027-03-31' }];
 const gate = (/** @type {string} */ slug, /** @type {string} */ status, /** @type {string} */ today) =>

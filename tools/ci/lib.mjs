@@ -340,11 +340,11 @@ const SKIP_DIRS = new Set(['vendor', 'renders', 'node_modules', 'narration', 'fr
 const SOURCE_EXT = /\.(html|js|mjs|css|json)$/;
 
 /**
- * Text source files of a composition (no vendored libraries, renders, audio or the files animation kinds name, e.g. the render record).
+ * Text source files of a composition (no vendored libraries, renders, audio, the files animation kinds name, e.g. the render record, or the video runner's own outputs).
  * @param {string} dir @param {Vocabulary} [vocab] @returns {string[]}
  */
 export function compositionFiles(dir, vocab = defaultVocabulary()) {
-  const skipNames = new Set(['package-lock.json', ...Object.values(vocab.kinds).filter(l => l.in === 'animation' && l.file).map(l => /** @type {string} */ (l.file))]);
+  const skipNames = new Set(['package-lock.json', 'video-run.json', 'hyperframes-check.json', ...Object.values(vocab.kinds).filter(l => l.in === 'animation' && l.file).map(l => /** @type {string} */ (l.file))]);
   /** @type {string[]} */
   const out = [];
   const walk = (/** @type {string} */ d) => {
