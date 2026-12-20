@@ -47,6 +47,7 @@ Word lists for `tools/slop-lint.mjs` (R01) are data in `config/lexicons/slop.yam
 slop-lint skips quotes, inline code and links; the pack entries are credited in `NOTICE`.
 
 After rendering a video: `node tools/ci/render-record.mjs --post <slug> --video <path.mp4>` and commit the record.
+A post may set `video_max_sec` (up to 150, `VIDEO_MAX_SEC_CEILING` in `tools/ci/lib.mjs`) to let its video run longer than R17's 120 s default.
 After a model judges a rubric: `node tools/ci/judge-record.mjs --post <slug> --rule R19 --pass true --model <name> --note "..."`.
 
 ## Results

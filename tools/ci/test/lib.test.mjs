@@ -163,3 +163,10 @@ test('R35 is a judged HIGH rule on the post, article and narration with a rubric
   assert.deepEqual(r.applies_to, ['teaser', 'article', 'narration']);
   assert.equal(r.rubric, 'rubrics/audience-baseline.md'); assert.ok(existsSync(join(root, r.rubric)));
 });
+
+test('validatePosts: video_max_sec is a positive number up to the ceiling (150)', () => {
+  assert.deepEqual(checkPosts([{ slug: 'b', status: 'draft', video_max_sec: 150 }]), []);
+  assert.deepEqual(checkPosts([{ slug: 'b', status: 'draft', video_max_sec: 90 }]), []);
+  assert.ok(checkPosts([{ slug: 'b', status: 'draft', video_max_sec: 151 }]).some(p => p.includes('b') && p.includes('video_max_sec 151') && p.includes('150')));
+  for (const bad of ['150', 0, -5, NaN, null]) assert.ok(checkPosts([{ slug: 'b', status: 'draft', video_max_sec: bad }]).some(p => p.includes('video_max_sec must be')), String(bad));
+});

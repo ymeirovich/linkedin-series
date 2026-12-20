@@ -266,6 +266,9 @@ export function openingShapeProblems(tag, o) {
   return out;
 }
 
+/** Longest video a post may allow itself with `video_max_sec`. */
+export const VIDEO_MAX_SEC_CEILING = 150;
+
 /**
  * Results-tracking fields of each post record. Allowed values come from config/series.json (postTypes, linkPlacements).
  * A published post needs published_at, post_url and link_placement; post_type is a label and stays optional.
@@ -282,6 +285,11 @@ export function validatePosts(posts, series, openers = loadOpeners(REPO_ROOT)) {
     if (p.opener !== undefined && p.opener !== null && (typeof p.opener !== 'string' || !p.opener.trim())) problems.push(`${tag}: opener must be a non-empty string or null`);
     else if (typeof p.opener === 'string' && !openers.includes(p.opener)) problems.push(`${tag}: opener "${p.opener}" is not in config/catalogues/openers.yaml`);
     if (p.opening !== undefined) problems.push(...openingShapeProblems(tag, p.opening));
+    if (p.video_max_sec !== undefined) {
+      const ceiling = VIDEO_MAX_SEC_CEILING;
+      if (typeof p.video_max_sec !== 'number' || !Number.isFinite(p.video_max_sec) || p.video_max_sec <= 0) problems.push(`${tag}: video_max_sec must be a positive number of seconds`);
+      else if (p.video_max_sec > ceiling) problems.push(`${tag}: video_max_sec ${p.video_max_sec} is over the ${ceiling} s ceiling`);
+    }
     if (p.status !== 'published') continue;
     if (typeof p.published_at !== 'string' || !isRealDate(p.published_at)) problems.push(`${tag}: a published post needs published_at as a real date like 2026-08-29`);
     if (typeof p.post_url !== 'string' || !p.post_url.startsWith('https://www.linkedin.com/')) problems.push(`${tag}: a published post needs post_url starting with https://www.linkedin.com/`);

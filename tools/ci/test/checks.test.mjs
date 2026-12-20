@@ -13,7 +13,7 @@ import { dimAsText } from '../checks/dim-tokens.mjs';
 import { inCaptionBand } from '../checks/caption-band.mjs';
 import { employerTokens } from '../checks/personal-tokens.mjs';
 import { remoteLoads } from '../checks/no-cdn.mjs';
-import { judgeRecord } from '../checks/render-record.mjs';
+import { judgeRecord, limitsFor } from '../checks/render-record.mjs';
 import { greyStdDev } from '../render-record.mjs';
 import { upsertEntry } from '../judge-record.mjs';
 import timingCheck from '../checks/timing-generated.mjs';
@@ -124,4 +124,15 @@ test('R14 still fails timing with no header and no script', () => {
 test('R14 still passes a generator script beside the timing file', () => {
   const f = timingFolder({ 'timing.js': 'window.T = {};\n', 'build.mjs': "writeFileSync('timing.js', x)" });
   assert.deepEqual(runR14(f), []);
+});
+
+test('limitsFor: a post video_max_sec replaces params.maxSec; without it the rule params stand, and judgeRecord honours it', () => {
+  const P = { minSec: 30, maxSec: 120 };
+  assert.deepEqual(limitsFor(P, { slug: 'a' }), P);
+  assert.deepEqual(limitsFor(P, undefined), P);
+  assert.deepEqual(limitsFor(P, { slug: 'budgets', video_max_sec: 150 }), { minSec: 30, maxSec: 150 });
+  const rec = { video: 'v.mp4', sha256: 'a', durationSec: 140, compositionSha256: 'h', checks: { frame0NotBlank: true, hasAudio: true } };
+  assert.deepEqual(judgeRecord(rec, 'h', limitsFor(P, { video_max_sec: 150 })), []);
+  assert.deepEqual(judgeRecord(rec, 'h', limitsFor(P, { slug: 'a' })), ['duration 140s outside 30-120s']);
+  assert.deepEqual(judgeRecord({ ...rec, durationSec: 151 }, 'h', limitsFor(P, { video_max_sec: 150 })), ['duration 151s outside 30-150s']);
 });
