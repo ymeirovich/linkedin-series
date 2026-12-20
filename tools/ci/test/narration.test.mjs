@@ -5,11 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { layout, measure, loadSettings, hyperframesSpec, NarrationError } from '../../narration/narrate.mjs';
+import { layout, measure, loadSettings, hyperframesSpec, writeTiming, closingCardSeconds, NarrationError } from '../../narration/narrate.mjs';
 
 const settings = loadSettings({});
 const S = { ...settings, leadIn: 1, tail: 2, gapSentence: 0.25, gapScene: 0.75, captionMaxChars: 20 };
@@ -121,4 +121,35 @@ test('measure: silence in the lead-in and the tail is not counted', { skip }, ()
   const f = tone('padded.wav', `aevalsrc='0.125*sin(2*PI*440*t)*gt(t,1.5)*lt(t,6.5)':d=9:s=48000,volume=${g}dB`);
   const m = measure(f, { ...settings, leadIn: 1.5, tail: 2.5 });
   assert.deepEqual(m.silences, []);
+});
+
+const PAGE = (call) => `<div id="r" data-composition-id="r" data-start="0" data-duration="1">
+<audio id="vo" class="clip" data-start="0" data-duration="2" src="narration.wav"></audio>
+<section class="scene" data-duration="5"></section></div>${call ? '<script>SeriesCards.closing(s,m,9)</script>' : ''}`;
+const timed = (html, total = 76.874) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wt-'));
+  writeFileSync(join(dir, 'index.html'), html);
+  const sp = join(dir, 'series.json');
+  writeFileSync(sp, JSON.stringify({ closingCard: { fadeSec: 0.5, holdSec: 3.0 } }));
+  writeTiming(dir, settings, { total }, sp);
+  return readFileSync(join(dir, 'index.html'), 'utf8');
+};
+
+test('writeTiming: the root gets total + closing card when the page calls SeriesCards.closing', () => {
+  const html = timed(PAGE(true));
+  assert.match(html, /data-composition-id="r" data-start="0" data-duration="80.374"/);
+  assert.match(html, /data-duration="76.874" src="narration.wav"/);
+});
+
+test('writeTiming: without the card the root is the total; other durations are untouched', () => {
+  const html = timed(PAGE(false));
+  assert.match(html, /data-composition-id="r" data-start="0" data-duration="76.874"/);
+  assert.match(html, /<section class="scene" data-duration="5">/);
+});
+
+test('closingCardSeconds reads fade + hold from the config and refuses a config without them', () => {
+  assert.equal(closingCardSeconds(), 3.5);
+  const dir = mkdtempSync(join(tmpdir(), 'cc-'));
+  writeFileSync(join(dir, 's.json'), '{}');
+  assert.throws(() => closingCardSeconds(join(dir, 's.json')), NarrationError);
 });
