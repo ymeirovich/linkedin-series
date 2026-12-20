@@ -15,7 +15,8 @@ import YAML from 'yaml';
  *   params?: Record<string, any>, formats?: string[], sources: string[], condition: string, action: string,
  *   owner: string, review_by: string, version: number, fixtures?: {pass: string, fail: string}}} Rule */
 /** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[],
- *   post_type?: string, link_placement?: string, opener?: string | null, published_at?: string, post_url?: string}} Post */
+ *   post_type?: string, link_placement?: string, opener?: string | null, published_at?: string, post_url?: string,
+ *   opening?: {title: string, promise: string}}} Post */
 
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
 export const TIERS = ['auto', 'listed', 'ask'];
@@ -249,6 +250,22 @@ export function validateWaivers(waivers, posts) {
   return problems;
 }
 
+/** Most words in an opening promise: one line that can be spoken in the first seconds. */
+export const MAX_PROMISE_WORDS = 20;
+
+/**
+ * Shape of a post's `opening` {title, promise}: both non-empty strings, the promise at most MAX_PROMISE_WORDS words.
+ * Whether a video post has one is rule R34's call (waivable for published posts), not a validation failure.
+ * @param {string} tag @param {any} o @returns {string[]}
+ */
+export function openingShapeProblems(tag, o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return [`${tag}: opening must be an object {title, promise}`];
+  const out = [];
+  for (const k of ['title', 'promise']) if (typeof o[k] !== 'string' || !o[k].trim()) out.push(`${tag}: opening.${k} must be a non-empty string`);
+  if (typeof o.promise === 'string' && o.promise.trim() && o.promise.trim().split(/\s+/).length > MAX_PROMISE_WORDS) out.push(`${tag}: opening.promise is over ${MAX_PROMISE_WORDS} words`);
+  return out;
+}
+
 /**
  * Results-tracking fields of each post record. Allowed values come from config/series.json (postTypes, linkPlacements).
  * A published post needs published_at, post_url and link_placement; post_type is a label and stays optional.
@@ -264,6 +281,7 @@ export function validatePosts(posts, series, openers = loadOpeners(REPO_ROOT)) {
     if (p.link_placement !== undefined && !(series.linkPlacements || []).includes(p.link_placement)) problems.push(`${tag}: link_placement "${p.link_placement}" is not in config/series.json linkPlacements`);
     if (p.opener !== undefined && p.opener !== null && (typeof p.opener !== 'string' || !p.opener.trim())) problems.push(`${tag}: opener must be a non-empty string or null`);
     else if (typeof p.opener === 'string' && !openers.includes(p.opener)) problems.push(`${tag}: opener "${p.opener}" is not in config/catalogues/openers.yaml`);
+    if (p.opening !== undefined) problems.push(...openingShapeProblems(tag, p.opening));
     if (p.status !== 'published') continue;
     if (typeof p.published_at !== 'string' || !isRealDate(p.published_at)) problems.push(`${tag}: a published post needs published_at as a real date like 2026-08-29`);
     if (typeof p.post_url !== 'string' || !p.post_url.startsWith('https://www.linkedin.com/')) problems.push(`${tag}: a published post needs post_url starting with https://www.linkedin.com/`);

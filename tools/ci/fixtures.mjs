@@ -15,6 +15,7 @@
 //      evidence paths relative to the fixture directory
 //      env      environment variables set only while the check runs, then restored (R02 gets a synthetic pattern
 //               through REDACTION_PATTERNS_JSON this way, never the private list)
+//      post     extra fields of the post record the fixture stands for (R34 reads `opening` from the post entry)
 //      expect   a substring; REQUIRED in every fail fixture, so it proves the check fires for the intended reason
 //  - Pass: the check returns no findings at all. Fail: at least one finding whose level (`f.level || rule.level`)
 //    equals the rule's level AND whose `msg` contains `expect`. A check that throws is a fixture problem.
@@ -35,7 +36,7 @@ const isCheckRule = rule => rule.type === 'script' || rule.type === 'render';
 
 /**
  * fixture.json of a fixture directory, validated. Throws with a readable message when it is malformed.
- * @param {string} dirAbs @param {Vocabulary} vocab @returns {{format?: string, evidence?: string[], env?: Record<string, string>, expect?: string}}
+ * @param {string} dirAbs @param {Vocabulary} vocab @returns {{format?: string, evidence?: string[], env?: Record<string, string>, expect?: string, post?: Record<string, any>}}
  */
 function readFixtureConfig(dirAbs, vocab) {
   const file = join(dirAbs, 'fixture.json');
@@ -47,6 +48,7 @@ function readFixtureConfig(dirAbs, vocab) {
   if (cfg.evidence !== undefined && !(Array.isArray(cfg.evidence) && cfg.evidence.every((/** @type {any} */ e) => typeof e === 'string'))) throw new Error('fixture.json: evidence must be a list of paths');
   if (cfg.env !== undefined && !(cfg.env && typeof cfg.env === 'object' && Object.values(cfg.env).every(v => typeof v === 'string'))) throw new Error('fixture.json: env must map names to strings');
   if (cfg.expect !== undefined && typeof cfg.expect !== 'string') throw new Error('fixture.json: expect must be a string');
+  if (cfg.post !== undefined && !(cfg.post && typeof cfg.post === 'object' && !Array.isArray(cfg.post))) throw new Error('fixture.json: post must be an object');
   return cfg;
 }
 
@@ -67,6 +69,7 @@ export function fixturePost(root, dir, rule, vocab = defaultVocabulary()) {
     dir: rel,
     format: cfg.format || (rule.formats && rule.formats[0]) || vocab.defaultFormat,
     evidence: (cfg.evidence || []).map(e => join(rel, e)),
+    ...(cfg.post || {}),
   };
   if (existsSync(join(dirAbs, 'animation'))) post.animation = join(rel, 'animation');
   return post;
