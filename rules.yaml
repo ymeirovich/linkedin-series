@@ -524,3 +524,17 @@ rules:
     check: opening-card
     params: { maxPromiseEndSec: 8 }
     sources: [operator ruling 2026-12-20 16:10]
+
+  - id: R35
+    theme: Posts explain from a basic-prompting baseline
+    condition: "the post, article or narration relies on a concept the reader who only writes simple prompts has not been given (tokens, cost per run, budgets, pipelines, instrumented or headless runs, model tiers, the series' own jargon) before it is introduced in plain words with an everyday example, judged against rubrics/audience-baseline.md"
+    action: "report HIGH unless judge-record.json holds a passing entry for the current rubric; blocks a post marked ready"
+    owner: yitzchak
+    review_by: 2027-03-31
+    version: 1
+    tier: listed
+    type: judged
+    level: HIGH
+    applies_to: [teaser, article, narration]
+    rubric: rubrics/audience-baseline.md
+    sources: [operator ruling 2026-12-20 21:40]

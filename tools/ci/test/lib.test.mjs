@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, loadOpeners, numberInEvidence, validatePosts, validateRules, validateWaivers, wordCount,
+  articleBody, compositionHash, extractNumbers, extractTeaserCopy, gateFor, loadOpeners, loadRules, numberInEvidence, validatePosts, validateRules, validateWaivers, wordCount,
 } from '../lib.mjs';
 
 test('extractTeaserCopy takes the lines between "**Post copy" and the first ---', () => {
@@ -152,4 +153,13 @@ test('loadOpeners: the shipped catalogue has the eight stable ids, and a missing
   mkdirSync(join(root, 'config/catalogues'), { recursive: true });
   writeFileSync(join(root, 'config/catalogues/openers.yaml'), 'openers: []\n');
   assert.throws(() => loadOpeners(root), /must hold an "openers" list/);
+});
+
+test('R35 is a judged HIGH rule on the post, article and narration with a rubric that exists', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const r = loadRules(root).find((/** @type {any} */ x) => x.id === 'R35');
+  assert.ok(r, 'R35 exists');
+  assert.equal(r.type, 'judged'); assert.equal(r.level, 'HIGH'); assert.equal(r.owner, 'yitzchak');
+  assert.deepEqual(r.applies_to, ['teaser', 'article', 'narration']);
+  assert.equal(r.rubric, 'rubrics/audience-baseline.md'); assert.ok(existsSync(join(root, r.rubric)));
 });
