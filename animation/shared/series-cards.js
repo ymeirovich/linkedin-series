@@ -11,8 +11,10 @@
  * Rules it keeps: --yz tokens only; no text under 26px; content inside y 90-900; nothing in the caption band.
  */
 (function (global) {
-  var FADE = 0.5;  // seconds to fade in
-  var HOLD = 3.0;  // seconds fully visible
+  // The card's length lives in config/series.json (closingCard), carried here by window.SERIES; 0.5 / 3.0 only if it is absent.
+  var cc = (global.SERIES && global.SERIES.closingCard) || {};
+  var FADE = typeof cc.fadeSec === 'number' ? cc.fadeSec : 0.5;  // seconds to fade in
+  var HOLD = typeof cc.holdSec === 'number' ? cc.holdSec : 3.0;  // seconds fully visible
 
   function el(tag, css, parent, text) {
     var e = global.document.createElement(tag);

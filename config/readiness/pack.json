@@ -14,6 +14,7 @@
     {"file": "config/artifact-kinds.json", "reason": "checker settings (SER-T0d1): where each artifact file is found"},
     {"file": "config/formats/*.json", "key": "format", "reason": "equals the file name"},
     {"file": "config/series.json", "key": "teaserParagraph", "reason": "checker limits measured from the published posts (SER-T0f2a), not setup answers"},
+    {"file": "config/series.json", "key": "closingCard", "reason": "length of the closing card (SER-T0h3): read by the card and by narrate, not a setup answer"},
     {"file": "config/lexicons/slop.yaml", "reason": "word lists and protected names for tools/slop-lint.mjs (SER-T0f2b): banned, abstract, failure_markers, protected_names, pack_words, pack_structures are checker data, not setup answers"}
   ]
 }

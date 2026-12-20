@@ -51,3 +51,17 @@ test('the card source keeps the frame rules: no text under 26px, nothing below y
   for (const m of src.matchAll(/font-size:(\d+)px/g)) assert.ok(Number(m[1]) >= 26, m[0]);
   assert.doesNotMatch(src, /var\(--(sa|b26|academy)-/);
 });
+
+test('closingCard is carried into series.js only when the config has it, and the card reads it', () => {
+  assert.doesNotMatch(seriesJs(SERIES), /closingCard/);
+  const cfg = JSON.parse(readFileSync(join(ROOT, 'config/series.json'), 'utf8')).closingCard;
+  assert.deepEqual(cfg, { fadeSec: 0.5, holdSec: 3.0 });
+  const src = readFileSync(join(ROOT, 'animation/shared/series-cards.js'), 'utf8');
+  const load = (series) => { const ctx = { SERIES: series }; ctx.window = ctx; vm.runInNewContext(src, ctx); return ctx.SeriesCards; };
+  const withCfg = load({ host: 'h', closingCard: { fadeSec: 1, holdSec: 2 } });
+  assert.deepEqual([withCfg.FADE, withCfg.HOLD], [1, 2]);
+  const fallback = load({ host: 'h' });
+  assert.deepEqual([fallback.FADE, fallback.HOLD], [0.5, 3.0]);
+  const generated = seriesJs({ ...SERIES, closingCard: { fadeSec: 0.5, holdSec: 3.0 } });
+  assert.match(generated, /"closingCard":\{"fadeSec":0\.5,"holdSec":3\}/);
+});

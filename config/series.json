@@ -20,5 +20,6 @@
   ],
   "postTypes": ["proof", "opinion", "teach", "story"],
   "linkPlacements": ["post-end", "first-comment", "none"],
-  "teaserParagraph": { "maxSentences": 5, "maxChars": 282 }
+  "teaserParagraph": { "maxSentences": 5, "maxChars": 282 },
+  "closingCard": { "fadeSec": 0.5, "holdSec": 3.0 }
 }
