@@ -25,15 +25,17 @@ function fixture() {
   return root;
 }
 
-/** A stub runner: records every call; `exits` maps a joined-argv fragment to an exit code; `touch` is called per command (to create outputs).
+/** A stub runner: records every call (with the env it was given); `results` maps a joined-argv fragment to a queue of full results (signal, elapsedMs), the last one repeating; `exits` maps a joined-argv fragment to an exit code; `touch` is called per command (to create outputs).
  *  A command given a `stdout` file gets the check's JSON written there: `{"ok":true}` unless `checkJson` says otherwise.
- *  @param {{exits?: Record<string, number|null>, touch?: (argv: string[]) => void, checkJson?: string|null}} [o] */
+ *  @param {{results?: Record<string, any[]>, exits?: Record<string, number|null>, touch?: (argv: string[]) => void, checkJson?: string|null}} [o] */
 function stub(o = {}) {
-  /** @type {{argv: string[], cwd: string}[]} */ const calls = [];
-  const run = (/** @type {string[]} */ argv, /** @type {{cwd: string, stdout?: string}} */ { cwd, stdout }) => {
-    calls.push({ argv, cwd }); o.touch?.(argv);
+  /** @type {{argv: string[], cwd: string, env?: Record<string, string>}[]} */ const calls = [];
+  const run = (/** @type {string[]} */ argv, /** @type {{cwd: string, stdout?: string, env?: Record<string, string>}} */ { cwd, stdout, env }) => {
+    calls.push({ argv, cwd, env }); o.touch?.(argv);
     if (stdout && o.checkJson !== null) writeFileSync(stdout, o.checkJson ?? '{"ok":true}');
     const key = Object.keys(o.exits || {}).find(k => argv.join(' ').includes(k));
+    const seq = Object.keys(o.results || {}).find(k => argv.join(' ').includes(k));
+    if (seq) { const q = /** @type {any[]} */ (o.results?.[seq]); return q.length > 1 ? q.shift() : q[0]; }
     return { status: key ? /** @type {number|null} */ (o.exits?.[key]) : 0 };
   };
   return { calls, run };
@@ -119,7 +121,7 @@ test('an unchanged step is skipped on the next run, a changed input reruns it an
   // a figure's source changes: its step reruns, then the render (which reads the built figure); narrate and cards do not
   writeFileSync(join(root, 'animation/hf/figures/dial/model.mjs'), '// model v2');
   const changed = mk(); runVideo(['--post', 'hf'], { root, run: changed.run, now });
-  assert.deepEqual(changed.calls.map(c => (c.argv[0] === 'npx' ? c.argv[3] : c.argv[1])), ['build.mjs', 'check', 'render']); // the stub writes the same video bytes, so record's input is unchanged
+  assert.deepEqual(changed.calls.map(c => (c.argv[0] === 'npx' ? c.argv[3] : c.argv[1])), ['build.mjs', 'check', 'render', 'tools/ci/render-record.mjs']); // the figure source is part of the composition, so record reruns too
   // --force reruns every step
   const forced = mk(); runVideo(['--post', 'hf', '--force'], { root, run: forced.run, now });
   assert.equal(forced.calls.length, 6);
@@ -243,4 +245,47 @@ test('a render with no composition is exit 2 at setup, before any step runs: ind
   r = runVideo(['--post', 'hf', '--only', 'cards'], { root, run: stub({ touch: writeVideo(root, 'hf') }).run, now }); assert.equal(r.code, 0);
   writeFileSync(join(root, 'animation/cu/render.mjs'), '// render');
   assert.equal(runVideo(['--post', 'cu', '--dry-run'], { root, run: s.run, now }).code, 0);
+});
+
+test('record re-runs when only the composition changed, even though the mp4 bytes are identical', () => {
+  const root = fixture(); const touch = writeVideo(root, 'hf');
+  runVideo(['--post', 'hf'], { root, run: stub({ touch }).run, now });
+  assert.equal(runVideo(['--post', 'hf'], { root, run: stub({ touch }).run, now }).code, 0); // nothing changed: nothing runs
+  writeFileSync(join(root, 'animation/hf/index.html'), '<html>v2</html>');
+  const s = stub({ touch }); // the stub writes the same 'out' bytes to the mp4 each time
+  runVideo(['--post', 'hf', '--only', 'record'], { root, run: s.run, now });
+  assert.deepEqual(s.calls.map(c => c.argv[1]), ['tools/ci/render-record.mjs']);
+  const again = stub({ touch }); runVideo(['--post', 'hf', '--only', 'record'], { root, run: again.run, now });
+  assert.equal(again.calls.length, 0, 'unchanged composition and video: skipped');
+});
+
+test('every child runs with HYPERFRAMES_NO_WARM_CHECK=1', () => {
+  const root = fixture(); const s = stub({ touch: writeVideo(root, 'hf') });
+  runVideo(['--post', 'hf'], { root, run: s.run, now });
+  assert.equal(s.calls.length, 6);
+  for (const c of s.calls) assert.equal(c.env?.HYPERFRAMES_NO_WARM_CHECK, '1', c.argv.join(' '));
+});
+
+test('a launch kill (signal within 5 s) is run once more and recorded; a second kill is exit 2', () => {
+  const root = fixture(); const touch = writeVideo(root, 'hf');
+  let s = stub({ touch, results: { 'tools/cards.mjs': [{ status: null, signal: 'SIGKILL', elapsedMs: 400 }, { status: 0 }] } });
+  let r = runVideo(['--post', 'hf', '--only', 'cards'], { root, run: s.run, now });
+  assert.equal(r.code, 0); assert.equal(s.calls.length, 2);
+  const rec = JSON.parse(readFileSync(join(root, 'animation/hf/video-run.json'), 'utf8'));
+  assert.equal(rec.steps[0].retried, true); assert.equal(rec.steps[0].firstSignal, 'SIGKILL'); assert.equal(rec.steps[0].exit, 0);
+  s = stub({ touch, results: { 'tools/cards.mjs': [{ status: null, signal: 'SIGKILL', elapsedMs: 400 }] } });
+  r = runVideo(['--post', 'hf', '--only', 'cards', '--force'], { root, run: s.run, now });
+  assert.equal(r.code, 2); assert.match(r.line, /^VIDEO FAIL hf at cards/); assert.equal(s.calls.length, 2, 'one retry only');
+});
+
+test('no retry for a signal after 5 s or for a normal non-zero exit', () => {
+  const root = fixture(); const touch = writeVideo(root, 'hf');
+  let s = stub({ touch, results: { 'tools/cards.mjs': [{ status: null, signal: 'SIGKILL', elapsedMs: 5000 }] } });
+  let r = runVideo(['--post', 'hf', '--only', 'cards'], { root, run: s.run, now });
+  assert.equal(r.code, 2); assert.equal(s.calls.length, 1);
+  s = stub({ touch, results: { 'tools/cards.mjs': [{ status: 1, elapsedMs: 100 }] } });
+  r = runVideo(['--post', 'hf', '--only', 'cards', '--force'], { root, run: s.run, now });
+  assert.equal(r.code, 1); assert.equal(s.calls.length, 1);
+  const rec = JSON.parse(readFileSync(join(root, 'animation/hf/video-run.json'), 'utf8'));
+  assert.equal('retried' in rec.steps[0], false);
 });

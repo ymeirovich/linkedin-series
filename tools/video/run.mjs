@@ -6,6 +6,8 @@
 // Output:  <animation dir>/video-run.json (pin, renderer, per step: argv, exit, seconds, input hash, skipped) and one line:
 //          VIDEO PASS <slug> <s>s  |  VIDEO FAIL <slug> at <step>: <reason>
 //          Exit 0 pass, 1 a step failed (it exited 1), 2 error (a step exited 2 or did not run, or the post or folder is missing).
+//          Every child runs with HYPERFRAMES_NO_WARM_CHECK=1 (no detached background check). A child killed by a signal within 5 s of starting is run once more;
+//          video-run.json then has retried: true and firstSignal. A normal non-zero exit is never retried.
 //          A step whose input hash matches its last passing run is skipped (--force reruns). --dry-run prints each argv and writes nothing.
 // Seams:   the process runner is a function argument, so tests stub every command; exit 0/1/2; one summary line; node built-ins and tools/ci/lib.mjs only.
 // Gate:    a hyperframes post renders only when `hyperframes check --json --at-transitions --budget 8m` passed on the composition as it is now
@@ -17,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadPosts, sha256File } from '../ci/lib.mjs';
+import { compositionHash, loadPosts, sha256File } from '../ci/lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const STEPS = ['narrate', 'cards', 'figures', 'check', 'render', 'record'];
@@ -27,21 +29,27 @@ const CHECK = 'hyperframes-check.json';
 const OUTPUT_DIRS = new Set(['renders', 'frames', 'node_modules', '.git', '.hyperframes']);
 const OUTPUT_FILES = new Set([RECORD, CHECK, 'render-record.json']);
 
-/** @typedef {{status: number|null, error?: string}} ProcResult */
-/** @typedef {(argv: string[], opts: {cwd: string, stdout?: string}) => ProcResult} ProcRunner  stdout: a file the child's stdout is written to (stderr still passes through) */
+/** @typedef {{status: number|null, error?: string, signal?: string, elapsedMs?: number}} ProcResult  signal: what ended the child; elapsedMs: how long it ran */
+/** @typedef {(argv: string[], opts: {cwd: string, stdout?: string, env?: Record<string, string>}) => ProcResult} ProcRunner  stdout: a file the child's stdout is written to (stderr still passes through) */
 /** @typedef {{step: string, name: string, argv: string[], cwd: string, hash: () => string, out?: string, stdout?: string}} Plan  hash is read when the step starts, so it sees what earlier steps wrote; out must exist for a skip */
-/** @typedef {{step: string, name: string, argv: string[], exit: number, seconds: number, hash: string, skipped: boolean}} StepRecord */
+/** @typedef {{step: string, name: string, argv: string[], exit: number, seconds: number, hash: string, skipped: boolean, retried?: boolean, firstSignal?: string}} StepRecord */
 
 /** A problem with the request (no post, no folder, bad flag); the shell turns it into exit 2. */
 export class VideoError extends Error {}
 
 /** The default runner: the child's output goes straight through. @type {ProcRunner} */
-export const spawnRunner = (argv, { cwd, stdout }) => {
+export const spawnRunner = (argv, { cwd, stdout, env }) => {
   const fd = stdout ? openSync(stdout, 'w') : null;
-  const r = spawnSync(argv[0], argv.slice(1), { cwd, stdio: ['inherit', fd ?? 'inherit', 'inherit'] });
+  const t0 = Date.now();
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ['inherit', fd ?? 'inherit', 'inherit'] });
   if (fd !== null) closeSync(fd);
-  return { status: r.status, error: r.error ? r.error.message : r.signal ? `signal ${r.signal}` : undefined };
+  return { status: r.status, signal: r.signal || undefined, elapsedMs: Date.now() - t0, error: r.error ? r.error.message : r.signal ? `signal ${r.signal}` : undefined };
 };
+
+/** Every child's extra environment: HyperFrames must not leave a detached warm check (and its Chrome) behind. */
+const CHILD_ENV = { HYPERFRAMES_NO_WARM_CHECK: '1' };
+/** A child ended by a signal within this long of starting was killed at launch, not by its own work. */
+const LAUNCH_KILL_MS = 5000;
 
 /** @param {string} root @returns {{hyperframesVersion: string, fps: number, defaultRenderer: string, renderers: Record<string, string>}} */
 export function loadVideoConfig(root) {
@@ -126,7 +134,7 @@ export function planSteps(root, slug) {
       '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', mp4], dir, renderHash, mp4);
   }
   add('record', 'record', ['node', 'tools/ci/render-record.mjs', '--post', slug, '--video', mp4], root,
-    () => (existsSync(mp4) ? sha256File(mp4) : 'no-video'), join(dir, 'render-record.json'));
+    () => createHash('sha256').update(`${existsSync(mp4) ? sha256File(mp4) : 'no-video'}\0${compositionHash(dir)}`).digest('hex'), join(dir, 'render-record.json'));
   return { dir, renderer, pin, fps, mp4, plan };
 }
 
@@ -193,7 +201,10 @@ export function runVideo(argv, io = {}) {
       }
       if (!force && lastPass(p, hash)) { records.set(p.name, { step: p.step, name: p.name, argv: p.argv, exit: 0, seconds: 0, hash, skipped: true }); continue; }
       const s0 = now();
-      const r = run(p.argv, p.stdout ? { cwd: p.cwd, stdout: p.stdout } : { cwd: p.cwd });
+      const opts = p.stdout ? { cwd: p.cwd, stdout: p.stdout, env: CHILD_ENV } : { cwd: p.cwd, env: CHILD_ENV };
+      let r = run(p.argv, opts);
+      /** @type {string|undefined} */ let firstSignal;
+      if (r.signal && (r.elapsedMs ?? Infinity) < LAUNCH_KILL_MS) { firstSignal = r.signal; r = run(p.argv, opts); } // a launch kill: one more try, recorded
       const seconds = Math.round((now() - s0)) / 1000;
       let exit = r.status === null ? 2 : r.status;
       let verdict = '';
@@ -201,7 +212,7 @@ export function runVideo(argv, io = {}) {
         const ok = readCheckPass(join(dir, CHECK));
         if (ok !== true) { exit = ok === null ? 2 : 1; verdict = ok === null ? `${CHECK} missing or not JSON` : `${CHECK} says ok: false`; }
       }
-      records.set(p.name, { step: p.step, name: p.name, argv: p.argv, exit, seconds, hash, skipped: false });
+      records.set(p.name, { step: p.step, name: p.name, argv: p.argv, exit, seconds, hash, skipped: false, ...(firstSignal ? { retried: true, firstSignal } : {}) });
       save();
       if (exit !== 0) {
         const why = r.error ? r.error : verdict || `exited ${exit}`;
