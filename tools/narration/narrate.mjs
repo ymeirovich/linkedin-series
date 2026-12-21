@@ -8,6 +8,8 @@
 //          and one line on stdout: NARRATION PASS|FAIL total <s>s · <n> sentences · <c> cues · LUFS <x> · TP <y> · silences <k>[ · <reason>]
 //          Exit 0 pass, 1 measure failed, 2 error (the reason goes to stderr as NARRATION ERROR <reason>).
 // Seams:   settings in config/narration.json (a post's sentences.json overrides); one measure() result; exit 0/1/2; imports node built-ins only.
+// Stress:  a sentence that lists stress: [word] is synthesized through the engine's phonemes (is_phonemes=True): the word's stressed syllable
+//          carries the primary stress mark (ˈ); same voice and speed; the clip is cached by text + stress. Others go through `hyperframes tts`.
 // Beats:   beats[<id>] is each sentence's start; a sentence that lists beats: [phrase] also gets beats["<id>.<n>"], the time its n-th phrase ends.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -23,7 +25,8 @@ const TTS_RATE = 24000; // Kokoro's native rate; cached clips and gaps are joine
 const SILENCE_NOISE_DB = -40;
 
 /** @typedef {{voice: string, speed: number, gapSentence: number, gapScene: number, leadIn: number, tail: number, captionMaxChars: number, sampleRate: number, loudness_target_lufs: number, true_peak_dbtp: number, min_silence_s: number, timingGlobal: string}} Settings */
-/** @typedef {{id: string, scene: string, text: string, say?: string, beats?: string[]}} Sentence */
+/** @typedef {{id: string, scene: string, text: string, say?: string, beats?: string[], stress?: string[]}} Sentence */
+/** @typedef {{phonemize: (texts: string[]) => string[], synth: (phonemes: string, out: string, voice: string, speed: number) => void}} Engine */
 /** @typedef {{start: number, end: number, text: string}} Cue */
 /** @typedef {{total: number, scenes: Record<string, {start: number, end: number}>, beats: Record<string, number>, cues: Cue[]}} Layout */
 /** @typedef {{lufs: number, true_peak_dbtp: number, silences: {start: number, end: number}[], pass: boolean, reason: string}} Measure */
@@ -159,27 +162,95 @@ function readComposition(dir) {
   return { cfg, sentences: cfg.sentences, settings: loadSettings(cfg) };
 }
 
-/** The cached clip of one sentence: narration/<id>_<hash>.wav, the hash over voice, speed and the spoken text.
+const VOWELS = /[aeiouAIOWYQɐɑɒæəɚɛɜɝɪɔʊʌɨʉøœɵɤ]/;
+
+/** The word's phonemes with a primary stress mark on its stressed syllable: kept when it has one, a secondary mark is raised,
+ *  else the mark goes before the first vowel. Other words are not touched. @param {string} ph @returns {string} */
+export function promoteStress(ph) {
+  if (ph.includes('ˈ')) return ph;
+  if (ph.includes('ˌ')) return ph.replace('ˌ', 'ˈ');
+  const m = VOWELS.exec(ph);
+  return m ? ph.slice(0, m.index) + 'ˈ' + ph.slice(m.index) : ph;
+}
+
+/** The sentence cut at each listed word (its first whole-word match, case ignored): pieces of {text, stressed}.
+ *  @param {string} text @param {string[]} stress @returns {{text: string, stressed: boolean}[]} */
+export function stressPieces(text, stress) {
+  /** @type {{at: number, len: number}[]} */ const hits = [];
+  for (const w of stress) {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}'])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}'])`, 'giu');
+    let m; let found = null;
+    while ((m = re.exec(text))) if (!hits.some(h => m && m.index < h.at + h.len && h.at < m.index + w.length)) { found = m; break; }
+    if (!found) throw new NarrationError(`stress word "${w}" is not in the spoken text: ${text}`);
+    hits.push({ at: found.index, len: w.length });
+  }
+  hits.sort((a, b) => a.at - b.at);
+  /** @type {{text: string, stressed: boolean}[]} */ const out = []; let cur = 0;
+  for (const h of hits) {
+    if (h.at > cur) out.push({ text: text.slice(cur, h.at), stressed: false });
+    out.push({ text: text.slice(h.at, h.at + h.len), stressed: true }); cur = h.at + h.len;
+  }
+  if (cur < text.length) out.push({ text: text.slice(cur), stressed: false });
+  return out;
+}
+
+/** Phonemes for a sentence with the listed words stressed: the engine's own phonemizer on each piece, the primary stress on the
+ *  listed words. @param {Engine} engine @param {string} text @param {string[]} stress @returns {string} */
+export function stressPhonemes(engine, text, stress) {
+  const pieces = stressPieces(text, stress).map(p => ({ ...p, text: p.text.trim() })).filter(p => p.text);
+  const ph = engine.phonemize(pieces.map(p => p.text));
+  if (ph.length !== pieces.length) throw new NarrationError('the engine returned a different number of phoneme strings than pieces');
+  let out = '';
+  pieces.forEach((p, i) => {
+    const part = p.stressed ? promoteStress(ph[i]) : ph[i];
+    out += (out && !/^[,.;:!?)\]"”']/.test(p.text) ? ' ' : '') + part;
+  });
+  return out;
+}
+
+/** The Kokoro engine in the TTS Python (HYPERFRAMES_PYTHON), through tools/narration/stress-engine.py. @param {string} py @returns {Engine} */
+export function pythonEngine(py) {
+  const script = fileURLToPath(new URL('./stress-engine.py', import.meta.url));
+  const call = (/** @type {any} */ req) => {
+    const r = spawnSync(py, [script], { input: JSON.stringify(req), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    if (r.error || r.status !== 0) throw new NarrationError(`stress engine failed: ${r.error ? r.error.message : r.stderr.trim().split('\n').pop()}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop() || 'null');
+  };
+  return {
+    phonemize: texts => call({ op: 'phonemize', texts }),
+    synth: (phonemes, out, voice, speed) => { call({ op: 'synth', phonemes, out, voice, speed }); },
+  };
+}
+
+/** The cached clip of one sentence: narration/<id>_<hash>.wav, the hash over voice, speed, the spoken text and its stress words.
  *  @param {string} dir @param {Sentence} s @param {Settings} settings @returns {string} */
 export function clipFile(dir, s, settings) {
-  const h = createHash('sha1').update(settings.voice + settings.speed + (s.say || s.text)).digest('hex').slice(0, 8);
+  const stress = s.stress && s.stress.length ? `|stress:${s.stress.join(',')}` : '';
+  const h = createHash('sha1').update(settings.voice + settings.speed + (s.say || s.text) + stress).digest('hex').slice(0, 8);
   return join(dir, 'narration', `${s.id}_${h}.wav`);
 }
 
 /** Length of an audio file in seconds. @param {string} f @returns {number} */
 export const clipSeconds = f => duration(f);
 
-/** @param {string} dir @param {Sentence[]} sentences @param {Settings} settings @returns {{durations: Record<string, number>, files: Record<string, string>, ttsCalls: number}} */
-function ensureClips(dir, sentences, settings) {
+/** @param {string} dir @param {Sentence[]} sentences @param {Settings} settings @param {Engine} [injected] the engine for stressed sentences (tests); else the Python engine
+ *  @returns {{durations: Record<string, number>, files: Record<string, string>, ttsCalls: number}} */
+export function ensureClips(dir, sentences, settings, injected) {
   const py = process.env.HYPERFRAMES_PYTHON || `${process.env.HOME}/.cache/hf-kokoro-venv/bin/python`;
   /** @type {Record<string, number>} */ const durations = {}; /** @type {Record<string, string>} */ const files = {}; let ttsCalls = 0;
+  /** @type {Engine | undefined} */ let engine = injected;
   for (const s of sentences) {
     const say = s.say || s.text;
     const f = clipFile(dir, s, settings);
     if (!existsSync(f)) {
       ttsCalls++;
-      execFileSync('npx', ['-y', hyperframesSpec(), 'tts', say, '-v', settings.voice, '-s', String(settings.speed), '-o', f, '--json'],
-        { env: { ...process.env, HYPERFRAMES_PYTHON: py }, stdio: ['ignore', 'pipe', 'pipe'] });
+      if (s.stress && s.stress.length) {
+        const eng = engine || (engine = pythonEngine(py));
+        eng.synth(stressPhonemes(eng, say, s.stress), f, settings.voice, settings.speed);
+      } else {
+        execFileSync('npx', ['-y', hyperframesSpec(), 'tts', say, '-v', settings.voice, '-s', String(settings.speed), '-o', f, '--json'],
+          { env: { ...process.env, HYPERFRAMES_PYTHON: py }, stdio: ['ignore', 'pipe', 'pipe'] });
+      }
       // one PCM format so the concat demuxer can join clips and silences
       execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', f, '-ar', String(TTS_RATE), '-ac', '1', '-c:a', 'pcm_s16le', f + '.tmp.wav']);
       execFileSync('mv', [f + '.tmp.wav', f]);
