@@ -2,8 +2,12 @@
   "post": {
     "opening": {
       "title": "Budgets that hold",
-      "promise": "Here is how I stopped runs from overspending."
+      "problem": "My AI runs keep overspending.",
+      "promise": "Here is how I stopped it."
+    },
+    "closing": {
+      "recap": "Runs overspent because budgets were guesses; computing them from steps fixed that."
     }
   },
-  "expect": "later than"
+  "expect": "later than 10s"
 }

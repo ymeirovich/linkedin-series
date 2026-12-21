@@ -3,13 +3,23 @@
   "sentences": [
     {
       "id": "s01",
-      "scene": "scene1",
-      "text": "Here is how I stopped runs from overspending."
+      "scene": "opening",
+      "text": "My AI runs keep overspending."
     },
     {
       "id": "s02",
+      "scene": "opening",
+      "text": "Here is how I stopped it."
+    },
+    {
+      "id": "s03",
       "scene": "scene1",
       "text": "Four runs spent more than I had planned."
+    },
+    {
+      "id": "s04",
+      "scene": "closing",
+      "text": "Runs overspent because budgets were guesses; computing them from steps fixed that."
     }
   ]
 }

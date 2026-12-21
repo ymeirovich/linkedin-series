@@ -16,7 +16,8 @@ import YAML from 'yaml';
  *   owner: string, review_by: string, version: number, fixtures?: {pass: string, fail: string}}} Rule */
 /** @typedef {{slug: string, title: string, status: string, dir: string, format?: string, animation?: string, evidence?: string[],
  *   post_type?: string, link_placement?: string, opener?: string | null, published_at?: string, post_url?: string,
- *   opening?: {title: string, promise: string}}} Post */
+ *   opening?: {title?: string, problem?: string, promise?: string},
+ *   closing?: {recap?: string}}} Post */
 
 export const LEVELS = /** @type {Level[]} */ (['HIGH', 'MED', 'LOW']);
 export const TIERS = ['auto', 'listed', 'ask'];
@@ -252,17 +253,34 @@ export function validateWaivers(waivers, posts) {
 
 /** Most words in an opening promise: one line that can be spoken in the first seconds. */
 export const MAX_PROMISE_WORDS = 20;
+/** Most words in the opening problem, and in the closing recap (the problem and the solution restated). */
+export const MAX_PROBLEM_WORDS = 12;
+export const MAX_RECAP_WORDS = 30;
 
 /**
- * Shape of a post's `opening` {title, promise}: both non-empty strings, the promise at most MAX_PROMISE_WORDS words.
- * Whether a video post has one is rule R34's call (waivable for published posts), not a validation failure.
+ * Shape of a post's `opening` {title?, problem, promise}: each field present is a non-empty string, the problem at most
+ * MAX_PROBLEM_WORDS words and the promise at most MAX_PROMISE_WORDS. Whether a video post has them is rule R34's call
+ * (waivable for published posts), not a validation failure.
  * @param {string} tag @param {any} o @returns {string[]}
  */
 export function openingShapeProblems(tag, o) {
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return [`${tag}: opening must be an object {title, promise}`];
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return [`${tag}: opening must be an object {problem, promise}`];
   const out = [];
-  for (const k of ['title', 'promise']) if (typeof o[k] !== 'string' || !o[k].trim()) out.push(`${tag}: opening.${k} must be a non-empty string`);
-  if (typeof o.promise === 'string' && o.promise.trim() && o.promise.trim().split(/\s+/).length > MAX_PROMISE_WORDS) out.push(`${tag}: opening.promise is over ${MAX_PROMISE_WORDS} words`);
+  for (const k of ['title', 'problem', 'promise']) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k].trim())) out.push(`${tag}: opening.${k} must be a non-empty string`);
+  if (typeof o.problem === 'string' && o.problem.trim() && wordCount(o.problem) > MAX_PROBLEM_WORDS) out.push(`${tag}: opening.problem is over ${MAX_PROBLEM_WORDS} words`);
+  if (typeof o.promise === 'string' && o.promise.trim() && wordCount(o.promise) > MAX_PROMISE_WORDS) out.push(`${tag}: opening.promise is over ${MAX_PROMISE_WORDS} words`);
+  return out;
+}
+
+/**
+ * Shape of a post's `closing` {recap}: the recap, when present, is a non-empty string of at most MAX_RECAP_WORDS words.
+ * @param {string} tag @param {any} c @returns {string[]}
+ */
+export function closingShapeProblems(tag, c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${tag}: closing must be an object {recap}`];
+  const out = [];
+  if (c.recap !== undefined && (typeof c.recap !== 'string' || !c.recap.trim())) out.push(`${tag}: closing.recap must be a non-empty string`);
+  if (typeof c.recap === 'string' && c.recap.trim() && wordCount(c.recap) > MAX_RECAP_WORDS) out.push(`${tag}: closing.recap is over ${MAX_RECAP_WORDS} words`);
   return out;
 }
 
@@ -285,6 +303,7 @@ export function validatePosts(posts, series, openers = loadOpeners(REPO_ROOT)) {
     if (p.opener !== undefined && p.opener !== null && (typeof p.opener !== 'string' || !p.opener.trim())) problems.push(`${tag}: opener must be a non-empty string or null`);
     else if (typeof p.opener === 'string' && !openers.includes(p.opener)) problems.push(`${tag}: opener "${p.opener}" is not in config/catalogues/openers.yaml`);
     if (p.opening !== undefined) problems.push(...openingShapeProblems(tag, p.opening));
+    if (p.closing !== undefined) problems.push(...closingShapeProblems(tag, p.closing));
     if (p.video_max_sec !== undefined) {
       const ceiling = VIDEO_MAX_SEC_CEILING;
       if (typeof p.video_max_sec !== 'number' || !Number.isFinite(p.video_max_sec) || p.video_max_sec <= 0) problems.push(`${tag}: video_max_sec must be a positive number of seconds`);
