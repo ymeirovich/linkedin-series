@@ -159,14 +159,23 @@ function readComposition(dir) {
   return { cfg, sentences: cfg.sentences, settings: loadSettings(cfg) };
 }
 
+/** The cached clip of one sentence: narration/<id>_<hash>.wav, the hash over voice, speed and the spoken text.
+ *  @param {string} dir @param {Sentence} s @param {Settings} settings @returns {string} */
+export function clipFile(dir, s, settings) {
+  const h = createHash('sha1').update(settings.voice + settings.speed + (s.say || s.text)).digest('hex').slice(0, 8);
+  return join(dir, 'narration', `${s.id}_${h}.wav`);
+}
+
+/** Length of an audio file in seconds. @param {string} f @returns {number} */
+export const clipSeconds = f => duration(f);
+
 /** @param {string} dir @param {Sentence[]} sentences @param {Settings} settings @returns {{durations: Record<string, number>, files: Record<string, string>, ttsCalls: number}} */
 function ensureClips(dir, sentences, settings) {
   const py = process.env.HYPERFRAMES_PYTHON || `${process.env.HOME}/.cache/hf-kokoro-venv/bin/python`;
   /** @type {Record<string, number>} */ const durations = {}; /** @type {Record<string, string>} */ const files = {}; let ttsCalls = 0;
   for (const s of sentences) {
     const say = s.say || s.text;
-    const h = createHash('sha1').update(settings.voice + settings.speed + say).digest('hex').slice(0, 8);
-    const f = join(dir, 'narration', `${s.id}_${h}.wav`);
+    const f = clipFile(dir, s, settings);
     if (!existsSync(f)) {
       ttsCalls++;
       execFileSync('npx', ['-y', hyperframesSpec(), 'tts', say, '-v', settings.voice, '-s', String(settings.speed), '-o', f, '--json'],

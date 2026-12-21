@@ -45,6 +45,8 @@
       "tools/ci/render-record.mjs",
       "tools/metrics/import-analytics.mjs",
       "tools/narration/narrate.mjs",
+      "tools/narration/review.mjs",
+      "tools/narration/sentences.mjs",
       "tools/slop-lint.mjs",
       "tools/video/run.mjs"
     ]
